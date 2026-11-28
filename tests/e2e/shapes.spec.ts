@@ -420,69 +420,64 @@ test.describe('arranging', () => {
     const piled = await geo(page);
     expect(piled).toMatchObject({ w: 60, h: 80 });
 
-    // Side by side, 24 apart, tops lined up.
     await page.getByTestId('arrange-row').click();
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 24 * 2, h: 80 });
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 48 * 2, h: 80 });
     const spacing = page.getByLabel('Current spacing');
-    await expect(spacing).toHaveText('24');
+    await expect(spacing).toHaveText('48');
     await page.getByRole('button', { name: 'Increase spacing' }).click();
-    await expect(spacing).toHaveText('32');
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 32 * 2, h: 80 });
+    await expect(spacing).toHaveText('56');
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 56 * 2, h: 80 });
 
-    // One under another, lefts lined up.
     await page.getByTestId('arrange-column').click();
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 24 * 2 });
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 48 * 2 });
     await page.getByRole('button', { name: 'Decrease spacing' }).click();
-    await expect(spacing).toHaveText('16');
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 16 * 2 });
+    await expect(spacing).toHaveText('40');
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 40 * 2 });
     await page.keyboard.press('ControlOrMeta+KeyZ');
-    await expect(spacing).toHaveText('24');
+    await expect(spacing).toHaveText('48');
   });
 
-  test('an overlapping drop joins a frame until manually ungrouped, even after reload', async ({
+  test('column arranging aligns frame edges and clears protruding group members', async ({
+    page,
+  }) => {
+    await draw(page, 'KeyF', { x: 300, y: 180 }, { x: 500, y: 300 });
+    await draw(page, 'KeyR', { x: 190, y: 250 }, { x: 340, y: 420 });
+    await page.keyboard.press('ControlOrMeta+KeyA');
+    await page.getByTestId('group').click();
+    await draw(page, 'KeyF', { x: 460, y: 355 }, { x: 700, y: 495 });
+    await page.keyboard.press('ControlOrMeta+KeyA');
+
+    const badges = page.getByTestId(/^frame-number-/);
+    const positions = () =>
+      badges.evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          x: parseFloat((node as HTMLElement).style.left),
+          y: parseFloat((node as HTMLElement).style.top),
+        })),
+      );
+    await page.getByTestId('arrange-column').click();
+    const [first, second] = await positions();
+    expect(first!.x).toBeCloseTo(second!.x, 5);
+    expect(second!.y - first!.y).toBeCloseTo(240 + 48, 5);
+    await page.getByRole('button', { name: 'Increase spacing' }).click();
+    const [expandedFirst, expandedSecond] = await positions();
+    expect(expandedFirst!.x).toBeCloseTo(expandedSecond!.x, 5);
+    expect(expandedSecond!.y - expandedFirst!.y).toBeCloseTo(240 + 56, 5);
+  });
+
+  test('dropping an item inside a frame leaves it independently selectable and movable', async ({
     page,
   }) => {
     await draw(page, 'KeyF', { x: 300, y: 190 }, { x: 500, y: 390 });
-    await draw(page, 'KeyF', { x: 540, y: 190 }, { x: 740, y: 390 });
     await draw(page, 'KeyR', { x: 150, y: 250 }, { x: 230, y: 310 });
     const original = await geo(page);
-    await page.keyboard.down('Control');
-    await page.mouse.move(190, 280);
-    await page.mouse.down();
-    await page.mouse.move(320, 280, { steps: 8 });
-    // Releasing after the undo manager's capture window still creates one step.
-    await page.waitForTimeout(450);
-    await page.mouse.up();
-    await page.keyboard.up('Control');
-
-    const layers = page.getByTestId('layers').locator('li');
-    await expect(layers).toHaveText(['frame', 'frame']);
-    await expect(page.getByTestId('ungroup')).toBeEnabled();
-    const joined = await geo(page);
-    expect(joined.w).toBeGreaterThan(200);
-    await page.keyboard.press('ControlOrMeta+KeyZ');
-    await expect(layers).toHaveText(['rect', 'frame', 'frame']);
-    await layers.first().getByRole('button').click();
-    expect(await geo(page)).toEqual(original);
-    await page.keyboard.press('ControlOrMeta+Shift+KeyZ');
-    await expect(layers).toHaveText(['frame', 'frame']);
-    await expect(page.getByTestId('ungroup')).toBeEnabled();
-
-    // Picking up the part of the item outside its frame still moves the whole group.
-    await dragFrom(page, { x: 290, y: 280 }, { x: 290, y: 330 }, ['Control']);
-    expect(await geo(page)).toMatchObject({ x: joined.x, y: joined.y + 50, w: joined.w });
+    await dragFrom(page, { x: 190, y: 280 }, { x: 410, y: 280 }, ['Control']);
+    await expect(page.getByTestId('layers').locator('li')).toHaveText(['rect', 'frame']);
+    await expect(page.getByTestId('ungroup')).toBeDisabled();
+    await dragFrom(page, { x: 410, y: 280 }, { x: 430, y: 310 }, ['Control']);
+    expect(await geo(page)).toEqual({ ...original, x: original.x + 240, y: original.y + 30 });
     await page.reload();
-    await expect(layers).toHaveText(['frame', 'frame']);
-    await layers.first().getByRole('button').click();
-    await page.getByTestId('ungroup').click();
-    await expect(layers).toHaveText(['rect', 'frame', 'frame']);
-    const detached = await geo(page);
-    expect(detached).toMatchObject({ x: original.x + 130, y: original.y + 50, w: original.w });
-
-    await layers.nth(1).getByRole('button').click();
-    await page.keyboard.press('ArrowLeft');
-    await layers.first().getByRole('button').click();
-    expect(await geo(page)).toEqual(detached);
+    await expect(page.getByTestId('layers').locator('li')).toHaveText(['rect', 'frame']);
   });
 
   test('dragging a frame over another leaves both frames separate', async ({ page }) => {
@@ -497,6 +492,8 @@ test.describe('arranging', () => {
     await draw(page, 'KeyF', { x: 320, y: 240 }, { x: 560, y: 460 });
     await draw(page, 'KeyR', { x: 140, y: 280 }, { x: 220, y: 340 });
     await dragFrom(page, { x: 180, y: 310 }, { x: 400, y: 310 }, ['Control']);
+    await page.keyboard.press('ControlOrMeta+KeyA');
+    await page.getByTestId('group').click();
     await page.mouse.click(400, 310, { button: 'right' });
     await page.getByRole('menuitem', { name: 'Ungroup' }).click();
     const detached = await geo(page);

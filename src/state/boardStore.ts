@@ -40,11 +40,11 @@ import { elementAABB, selectionAABB } from '@/model/bounds';
 import {
   arrangementOf,
   ARRANGE_GAP_STEP,
-  DEFAULT_ARRANGE_GAP,
+  defaultArrangementGap,
   orderedForArrangement,
   type ArrangeDirection,
 } from '@/model/arrangement';
-import { groupRoot, layoutBox, overlappingFrame, withGroupMembers } from '@/model/frameGroups';
+import { groupRoot, layoutBox, withGroupMembers } from '@/model/frameGroups';
 import { copiesOf } from '@/model/copies';
 import { fitWidthPatch, frameForFitWidth } from '@/model/fitWidth';
 import {
@@ -223,7 +223,6 @@ interface BoardState {
   setRotationReadout: (degrees: number | null) => void;
 
   groupSelection: () => void;
-  groupDroppedItems: (ids: readonly ElementId[], moving: ReadonlySet<ElementId>) => void;
   ungroupSelection: () => void;
   toggleLockSelection: () => void;
   /** Locks, or unlocks, everything selected — whatever each was before. */
@@ -345,7 +344,7 @@ export function selectArrangement(state: Pick<BoardState, 'elements' | 'selectio
   const selection = new Set(state.selection);
   if (withGroupMembers(state.elements, selection).some(lockedForMe)) return null;
   const items = state.elements.filter((element) => selection.has(element.id) && !element.hidden);
-  return arrangementOf(items.map((element) => layoutBox(element, state.elements)));
+  return arrangementOf(items, state.elements);
 }
 
 export function canUngroup(element: BoardElement, elements: readonly BoardElement[]): boolean {
@@ -695,43 +694,6 @@ export const useBoardStore = create<BoardState>((set, get) => {
       bump({ selection: [group.id] });
     },
 
-    groupDroppedItems: (ids, moving) => {
-      if (board.readOnly) return;
-      const { elements, selection } = get();
-      const frames = elements.filter(
-        (element) =>
-          element.type === 'frame' &&
-          !element.hidden &&
-          !element.parentId &&
-          !lockedForMe(element) &&
-          !moving.has(element.id),
-      );
-      if (frames.length === 0) return;
-      const dragged = new Set(ids);
-      const parents = new Map<ElementId, ElementId>();
-      for (const item of elements) {
-        if (!dragged.has(item.id) || item.type === 'frame' || item.hidden || item.parentId)
-          continue;
-        const members = item.type === 'group' ? withGroupMembers(elements, [item.id]) : [item];
-        if (
-          !members.some((element) => moving.has(element.id)) ||
-          members.some((element) => element.type === 'frame' || lockedForMe(element))
-        )
-          continue;
-        const frame = overlappingFrame(item, frames);
-        if (frame) parents.set(item.id, frame.id);
-      }
-      if (parents.size === 0) return;
-      // Use the drag's local transaction origin. The pointer handler closes its undo step.
-      // A pause before releasing the pointer may exceed Yjs's normal capture window.
-      if (board.undoManager.lastChange > 0) board.undoManager.lastChange = Date.now();
-      applyPatches(
-        board,
-        new Map([...parents].map(([id, parentId]) => [id, { parentId, frameDetached: false }])),
-      );
-      bump({ selection: [...new Set(selection.map((id) => parents.get(id) ?? id))] });
-    },
-
     ungroupSelection: () => {
       const { elements } = get();
       const groups = selectedElements().filter((element) => canUngroup(element, elements));
@@ -881,8 +843,8 @@ export const useBoardStore = create<BoardState>((set, get) => {
       get().applyDiscrete(patches);
     },
 
-    arrangeSelection: (direction, gap = DEFAULT_ARRANGE_GAP) => {
-      const { elements } = get();
+    arrangeSelection: (direction, gap) => {
+      const { elements, viewport } = get();
       const chosen = selectedElements().filter((element) => !element.hidden);
       if (
         chosen.length < 2 ||
@@ -893,10 +855,8 @@ export const useBoardStore = create<BoardState>((set, get) => {
       )
         return;
       const row = direction === 'row';
-      const items = orderedForArrangement(
-        chosen.map((element) => layoutBox(element, elements)),
-        direction,
-      );
+      const items = orderedForArrangement(chosen, elements, direction);
+      const spacing = gap ?? defaultArrangementGap(items, direction, viewport.zoom);
       const cross = Math.min(...items.map((item) => item.cross));
       const patches = new Map<ElementId, Partial<BoardElement>>();
       let cursor = items[0]!.start;
@@ -904,7 +864,7 @@ export const useBoardStore = create<BoardState>((set, get) => {
         const along = cursor - item.start;
         const across = cross - item.cross;
         translate(patches, item.element, row ? along : across, row ? across : along);
-        cursor += item.size + gap;
+        cursor += item.size + spacing;
       }
       get().applyDiscrete(patches);
     },

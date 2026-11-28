@@ -83,7 +83,6 @@ type Drag =
       pointerId: number;
       origin: Point;
       start: Map<ElementId, Point>;
-      roots: readonly ElementId[];
       moved: boolean;
     }
   | {
@@ -143,7 +142,7 @@ const spreadOf = (points: Point[]): number => {
 /**
  * Everything a drag should actually move: the selection, the contents of any selected
  * group, and loose contents a legacy frame still carries by position. A loose
- * item explicitly ungrouped from a frame stays independent until dropped again.
+ * item explicitly ungrouped from a frame stays independent when the frame moves.
  */
 function transformTargets(): BoardElement[] {
   const { elements, selection } = useBoardStore.getState();
@@ -294,8 +293,7 @@ export function useCanvasInteraction(hostRef: RefObject<HTMLElement | null>): vo
 
       useBoardStore.getState().commitUndoStep();
       host.setPointerCapture(event.pointerId);
-      const roots = useBoardStore.getState().selection;
-      drag = { kind: 'move', pointerId: event.pointerId, origin, start, roots, moved: false };
+      drag = { kind: 'move', pointerId: event.pointerId, origin, start, moved: false };
       return true;
     };
 
@@ -1021,7 +1019,7 @@ export function useCanvasInteraction(hostRef: RefObject<HTMLElement | null>): vo
 
     /* -------------------------- pointer up --------------------------- */
 
-    const finishDrag = (drop = false) => {
+    const finishDrag = () => {
       const store = useBoardStore.getState();
       // Letting go of the laser ends its mark: the pointer moving on is a new one.
       if (drag.kind === 'laser') startLaserMark();
@@ -1146,12 +1144,7 @@ export function useCanvasInteraction(hostRef: RefObject<HTMLElement | null>): vo
         // Presenting, the slide at its own size: a swipe across goes to the next slide.
         swipeSlides(drag.last.x - drag.origin.x, drag.last.y - drag.origin.y);
       }
-      if (drag.kind === 'move') {
-        if (drop && drag.moved) {
-          store.groupDroppedItems(drag.roots, new Set(drag.start.keys()));
-        }
-        store.setSnapFeedback([], []);
-      }
+      if (drag.kind === 'move') store.setSnapFeedback([], []);
       if (drag.kind === 'rotate') store.setRotationReadout(null);
 
       // A whole gesture is one undo step; the next one starts fresh.
@@ -1170,7 +1163,7 @@ export function useCanvasInteraction(hostRef: RefObject<HTMLElement | null>): vo
         return;
       }
       if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
-      finishDrag(event.type === 'pointerup');
+      finishDrag();
     };
 
     const onBlur = () => {
