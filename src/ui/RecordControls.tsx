@@ -25,6 +25,7 @@ import {
   stopRecording,
   useRecorder,
 } from '@/recording/recorder';
+import { usePresentation } from '@/workshop/presentation';
 import styles from './RecordControls.module.css';
 
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -35,6 +36,7 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
  * window. While recording: the time, Pause and Stop.
  */
 export function RecordControls() {
+  const audience = usePresentation((state) => state.audience);
   const stream = useCamera((state) => state.stream);
   const mic = useCamera((state) => state.mic);
   const slideSound = useCamera((state) => state.slideSound);
@@ -54,6 +56,7 @@ export function RecordControls() {
     <div className={styles.row} role="group" aria-label="Recording">
       <Switch
         label="Camera"
+        disabled={!audience}
         on={stream !== null}
         testId="record-camera"
         onChange={(on) => void setCameraOn(on)}
@@ -80,6 +83,7 @@ export function RecordControls() {
       ) : null}
       <Switch
         label="Microphone"
+        disabled={!audience}
         on={mic !== null}
         testId="record-mic"
         onChange={(on) => void setMicOn(on)}
@@ -157,7 +161,7 @@ export function RecordControls() {
           <button
             type="button"
             className={`${styles.button} ${styles.record}`}
-            disabled={recorder.state === 'starting' || recorder.state === 'finishing'}
+            disabled={!audience || recorder.state === 'starting' || recorder.state === 'finishing'}
             title="Record the audience window: choose the tab ending “— slides” when the browser asks"
             data-testid="record-start"
             onMouseDown={keepFocus}
@@ -167,6 +171,7 @@ export function RecordControls() {
           </button>
         )}
       </span>
+      {!audience ? <span className={styles.sharp}>Open Audience to record.</span> : null}
       <FolderChoice disabled={busy} />
       {busy ? <Sharpness /> : <Room />}
       {problem || recorder.error ? (

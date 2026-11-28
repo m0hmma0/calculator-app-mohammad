@@ -3,11 +3,11 @@ import { boardToScreen } from '@/canvas/viewport';
 import { useHistory } from '@/collab/history';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { useBoardStore } from '@/state/boardStore';
-import { closeAudienceWindow } from '@/workshop/audience';
+import { openAudienceWindow } from '@/workshop/audience';
 import { toggleSlideMedia } from '@/workshop/slideMedia';
 import {
   framesInOrder,
-  startPresenterView,
+  PRESENTATION_BAR_ROOM,
   stepPresentation,
   stopPresentation,
   usePresentation,
@@ -29,10 +29,7 @@ const PRESENTING: Record<string, () => void> = {
   'present.last': () => stepPresentation(Infinity),
   'present.stop': stopPresentation,
   'present.media': () => void toggleSlideMedia(),
-  'present.audience': () => {
-    if (usePresentation.getState().audience) closeAudienceWindow();
-    else startPresenterView();
-  },
+  'present.audience': () => openAudienceWindow(),
 };
 
 const formatRemaining = (ms: number) => {
@@ -195,23 +192,23 @@ function usePresentingKeys() {
  */
 export function SlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
   const presenting = usePresentation((state) => state.presenting);
-  const frame = usePresentation((state) => state.frame);
+  if (!presenting) return null;
+  return <ActiveSlideControls placement={placement} />;
+}
+
+function ActiveSlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
   const audience = usePresentation((state) => state.audience);
   const notesInset = usePresentation((state) => state.notesInset);
   const notesSide = usePresentation((state) => state.notesSide);
-  const elements = useBoardStore((state) => state.elements);
   const sidePane = useSidePane();
   const [blocked, setBlocked] = useState(false);
-  if (!presenting || sidePane !== (placement === 'pane')) return null;
+  if (sidePane !== (placement === 'pane')) return null;
 
-  const frames = framesInOrder(elements);
-  const index = frames.findIndex((each) => each.id === frame);
   return (
     <div
       className={placement === 'pane' ? styles.slidesInPane : styles.presentBar}
-      // Along the bottom, it sits above presenter view's notes, or left of them.
       style={
-        placement === 'bottom' && audience
+        placement === 'bottom' && notesInset
           ? notesSide === 'right'
             ? { right: notesInset + 8, left: 8, transform: 'none' }
             : { bottom: notesInset + 12 }
@@ -221,83 +218,54 @@ export function SlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
       aria-label="Presentation"
       data-testid="presentation-bar"
     >
-      <div className={styles.slideSteps}>
-        <button
-          type="button"
-          aria-label="Previous frame"
-          data-testid="slide-previous"
-          disabled={index <= 0}
-          onClick={() => stepPresentation(-1)}
-        >
-          ‹
-        </button>
-        <span data-testid="presentation-counter">
-          {index + 1} / {frames.length}
-        </span>
-        <button
-          type="button"
-          aria-label="Next frame"
-          data-testid="slide-next"
-          disabled={index >= frames.length - 1}
-          onClick={() => stepPresentation(1)}
-        >
-          ›
-        </button>
-      </div>
       <button
         type="button"
-        className={`${styles.exit} ${styles.viewToggle}`}
-        aria-pressed={audience}
-        title={
-          audience
-            ? 'Close the audience window; presenting carries on here'
-            : 'Open a window with only the slides, for sharing or recording your screen, and keep notes here'
-        }
-        data-testid="presenter-view"
-        onClick={() => {
-          if (audience) return closeAudienceWindow();
-          setBlocked(startPresenterView() === 'blocked');
-        }}
-      >
-        {audience ? 'End presenter view' : 'Presenter view'}
-      </button>
-      <RemoteControlButton compact={placement === 'bottom'} />
-      <ShareSlidesButton compact={placement === 'bottom'} />
-      {blocked && !audience ? (
-        <span className={styles.blocked} role="alert" data-testid="presenter-view-blocked">
-          The browser blocked the window: allow pop-ups for this site, then try again.
-        </span>
-      ) : null}
-      <button
-        type="button"
-        className={styles.exit}
+        className={styles.action}
         data-testid="present-stop"
         onClick={stopPresentation}
       >
-        Exit
+        End
       </button>
+      <RemoteControlButton compact={placement === 'bottom'} />
+      <ShareSlidesButton compact={placement === 'bottom'} />
+      <button
+        type="button"
+        className={styles.action}
+        title="Open or focus the window that shows only the slides"
+        data-testid="present-audience"
+        onClick={() => setBlocked(!openAudienceWindow())}
+      >
+        Audience
+      </button>
+      {blocked && !audience ? (
+        <span className={styles.blocked} role="alert" data-testid="presenter-view-blocked">
+          The browser blocked the window. Allow pop-ups for this site, then try again.
+        </span>
+      ) : null}
     </div>
   );
 }
 
 /**
- * Presenter view's big way back and on: a button either side of the slide, above the
- * notes — easier to hit than the small ones in the controls.
+ * Previous and next, centred vertically in the part of the stage showing the slide.
  */
 function SlideArrows() {
   const presenting = usePresentation((state) => state.presenting);
-  const audience = usePresentation((state) => state.audience);
   const frame = usePresentation((state) => state.frame);
   const notesInset = usePresentation((state) => state.notesInset);
   const notesSide = usePresentation((state) => state.notesSide);
   const elements = useBoardStore((state) => state.elements);
-  if (!presenting || !audience) return null;
+  const sidePane = useSidePane();
+  if (!presenting) return null;
+  const bar = sidePane ? 0 : PRESENTATION_BAR_ROOM;
   const frames = framesInOrder(elements);
   const index = frames.findIndex((each) => each.id === frame);
   return (
     <div
       className={styles.arrows}
-      style={notesSide === 'right' ? { bottom: 0, right: notesInset } : { bottom: notesInset }}
+      style={
+        notesSide === 'right' ? { bottom: bar, right: notesInset } : { bottom: notesInset + bar }
+      }
     >
       <button
         type="button"

@@ -294,7 +294,7 @@ test('presenter view on an account board: the slides in a window of their own', 
 
     await a.getByTestId('present-start').click();
     const opened = a.context().waitForEvent('page');
-    await a.getByTestId('presenter-view').click();
+    await a.getByTestId('present-audience').click();
     const audience = await opened;
     expect(new URL(audience.url()).pathname).toBe(new URL(a.url()).pathname);
     await expect(audience.getByTestId('audience')).toBeVisible();
@@ -317,8 +317,9 @@ test('presenter view on an account board: the slides in a window of their own', 
     await expect(audience.locator('button:visible')).toHaveCount(0);
 
     // Nobody new joined the board, and the follower sees no notes.
+    await a.getByTestId('presenter-show-notes').click();
     await a.getByTestId('presenter-notes-field').fill('Only for the presenter');
-    await a.getByTestId('slide-next').click();
+    await a.getByTestId('slide-next-big').click();
     await expect(b.getByTestId('peer-avatar')).toHaveCount(people);
     await expect(b.getByTestId('presenter-notes')).toHaveCount(0);
 
@@ -334,9 +335,7 @@ test('presenter view on an account board: the slides in a window of their own', 
       await again.goto(new URL(a.url()).pathname);
       await expect(layerItems(again)).toHaveCount(3);
       await again.getByTestId('present-start').click();
-      const reopened = again.context().waitForEvent('page');
-      await again.getByTestId('presenter-view').click();
-      await reopened;
+      await again.getByTestId('presenter-show-notes').click();
       await expect(again.getByTestId('presenter-notes-field')).toHaveValue(
         'Only for the presenter',
       );

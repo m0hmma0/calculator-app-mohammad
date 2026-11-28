@@ -105,12 +105,12 @@ async function fraction(
   );
 }
 
-/** Presents, then opens presenter view from the slide controls; returns its window. */
-async function openPresenterView(page: Page) {
+/** Starts presenting and opens the optional audience window. */
+async function presentWithAudience(page: Page) {
   await page.getByTestId('present-start').click();
   await expect(page.getByTestId('presentation-bar')).toBeVisible();
   const opened = page.context().waitForEvent('page');
-  await page.getByTestId('presenter-view').click();
+  await page.getByTestId('present-audience').click();
   const audience = await opened;
   await expect(audience.getByTestId('audience')).toBeVisible();
   await expect(page.getByTestId('presenter-notes')).toBeVisible();
@@ -118,15 +118,51 @@ async function openPresenterView(page: Page) {
 }
 
 test.describe('presenter view', () => {
+  test('Present frames starts with the laser and opens Audience only on request', async ({
+    page,
+  }) => {
+    await threeFrames(page);
+    await page.getByTestId('present-start').click();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 3');
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(page.getByTestId('tool-laser')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('present-stop')).toHaveText('End');
+    await expect(page.getByTestId('presenter-notes-field')).toHaveCount(0);
+    await expect(page.getByTestId('presenter-next-preview')).toHaveCount(0);
+
+    await page.getByTestId('presenter-show-notes').click();
+    await expect(page.getByTestId('presenter-notes-field')).toBeVisible();
+    await expect(page.getByTestId('presenter-next-preview')).toHaveCount(0);
+    await page.getByTestId('presenter-show-next').click();
+    await expect(page.getByTestId('presenter-next-preview')).toBeVisible();
+    await page.getByTestId('presenter-show-notes').click();
+    await expect(page.getByTestId('presenter-notes-field')).toHaveCount(0);
+    await expect(page.getByTestId('presenter-next-preview')).toBeVisible();
+
+    await page.getByTestId('presenter-show-record').click();
+    await expect(page.getByTestId('record-start')).toBeDisabled();
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('button', { name: 'Audience', exact: true }).click();
+    const audience = await opened;
+    await expect(audience.getByTestId('audience')).toBeVisible();
+    await expect(page.getByTestId('record-start')).toBeEnabled();
+    await page.getByRole('button', { name: 'End', exact: true }).click();
+    await expect.poll(() => audience.isClosed()).toBe(true);
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await page.getByTestId('present-start').click();
+    await expect(page.getByTestId('presenter-show-notes')).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByTestId('presenter-show-next')).toHaveAttribute('aria-checked', 'false');
+  });
+
   test('opens a window with only the slide, which follows the presenter', async ({ page }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     await expect(audience).toHaveTitle(/slides/);
 
     // Nothing to press there: no buttons, no controls, no notes.
     await expect(audience.locator('button:visible')).toHaveCount(0);
     await expect(audience.getByTestId('presenter-notes')).toHaveCount(0);
-    await expect(page.getByTestId('presenter-slide')).toHaveText('Slide 1 of 3');
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 3');
 
     // Slide 1 is empty: the slide's own white, edge to edge in the middle.
     await expect
@@ -137,7 +173,6 @@ test.describe('presenter view', () => {
     // The last slide holds the rectangle; the audience window moves with the presenter.
     await page.keyboard.press('End');
     await expect(page.getByTestId('presentation-counter')).toHaveText('3 / 3');
-    await expect(page.getByTestId('presenter-next')).toHaveText('Last slide');
     await expect
       .poll(() => middleFraction(audience, 'audience-canvas', '--shape-1'))
       .toBeGreaterThan(0.3);
@@ -156,9 +191,22 @@ test.describe('presenter view', () => {
     await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
   });
 
+  test('a blocked Audience popup leaves Presenter view running', async ({ page }) => {
+    await threeFrames(page);
+    await page.evaluate(() => {
+      window.open = () => null;
+    });
+    await page.getByTestId('present-start').click();
+    await page.getByTestId('present-audience').click();
+    await expect(page.getByTestId('presenter-view-blocked')).toBeVisible();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 3');
+    await page.getByTestId('slide-next-big').click();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
+  });
+
   test('what is drawn on the slide shows in the audience window at once', async ({ page }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     const before = await middleFraction(audience, 'audience-canvas', '--shape-1');
     expect(before).toBeLessThan(0.05);
 
@@ -174,16 +222,17 @@ test.describe('presenter view', () => {
 
   test('closing the audience window keeps presenting here', async ({ page }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     await audience.close();
-    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await expect(page.getByTestId('presenter-notes')).toBeVisible();
     await expect(page.getByTestId('presentation-bar')).toBeVisible();
-    await expect(page.getByTestId('presenter-view')).toHaveText('Presenter view');
+    await expect(page.getByTestId('present-audience')).toHaveText('Audience');
   });
 
   test('each slide keeps its own notes, and the arrows type in them', async ({ page }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
+    await page.getByTestId('presenter-show-notes').click();
     const field = page.getByTestId('presenter-notes-field');
 
     await field.click();
@@ -195,11 +244,11 @@ test.describe('presenter view', () => {
     await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 3');
     await expect(field).toHaveValue('Welcome everyone ');
 
-    await page.getByTestId('slide-next').click();
-    await expect(page.getByTestId('presenter-slide')).toHaveText('Slide 2 of 3');
+    await page.getByTestId('slide-next-big').click();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
     await expect(field).toHaveValue('');
     await field.fill('The second point');
-    await page.getByTestId('slide-previous').click();
+    await page.getByTestId('slide-previous-big').click();
     await expect(field).toHaveValue('Welcome everyone ');
     // Not in the audience window.
     await expect(audience.getByText('Welcome everyone')).toHaveCount(0);
@@ -211,9 +260,10 @@ test.describe('presenter view', () => {
     await page.waitForTimeout(600);
     await page.reload();
     await expect(page.getByTestId('board-canvas')).toBeVisible();
-    await openPresenterView(page);
+    await presentWithAudience(page);
+    await page.getByTestId('presenter-show-notes').click();
     await expect(field).toHaveValue('Welcome everyone ');
-    await page.getByTestId('slide-next').click();
+    await page.getByTestId('slide-next-big').click();
     await expect(field).toHaveValue('The second point');
   });
 
@@ -230,7 +280,7 @@ test.describe('presenter view', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('layers').locator('li')).toHaveCount(2);
 
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     const there = audience.locator('audio[data-testid="embed-player"]');
     const here = page.locator('audio[data-testid="embed-player"]');
     await expect(there).toHaveCount(1);
@@ -247,10 +297,9 @@ test.describe('presenter view', () => {
     await page.getByTestId('media-play').click();
     await expect.poll(() => there.evaluate((node: HTMLMediaElement) => node.paused)).toBe(true);
 
-    // Presenter view over, it is heard here again.
-    await page.getByTestId('audience-close').click();
-    await expect.poll(() => audience.isClosed()).toBe(true);
-    expect(await here.evaluate((node: HTMLMediaElement) => node.muted)).toBe(false);
+    // With the audience window closed, it is heard here again.
+    await audience.close();
+    await expect.poll(() => here.evaluate((node: HTMLMediaElement) => node.muted)).toBe(false);
   });
 });
 
@@ -259,7 +308,7 @@ test.describe('presenter view, round two', () => {
     page,
   }) => {
     await threeFrames(page);
-    await openPresenterView(page);
+    await presentWithAudience(page);
     const stage = (await page.getByTestId('stage').boundingBox())!;
     const previous = (await page.getByTestId('slide-previous-big').boundingBox())!;
     const next = (await page.getByTestId('slide-next-big').boundingBox())!;
@@ -269,6 +318,8 @@ test.describe('presenter view, round two', () => {
     await expect(page.getByTestId('slide-previous-big')).toBeDisabled();
 
     // Slide 1: the next slide (2) is empty; from slide 2, the next (3) has the rectangle.
+    await page.getByTestId('presenter-show-notes').click();
+    await page.getByTestId('presenter-show-next').click();
     const preview = page.getByTestId('presenter-next-preview').locator('canvas');
     await expect(preview).toBeVisible();
     await page.getByTestId('slide-next-big').click();
@@ -357,7 +408,7 @@ test.describe('presenter view, round two', () => {
     // Presenting starts from a selected frame: let go, so it starts from the first.
     await page.keyboard.press('Escape');
 
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     const here = page.getByTestId('slide-transition');
     const there = audience.getByTestId('slide-transition');
     await expect(here).toBeHidden();
@@ -451,7 +502,7 @@ test.describe('presenter view, tidied', () => {
     page,
   }) => {
     await threeFrames(page);
-    await openPresenterView(page);
+    await presentWithAudience(page);
     // All hidden to begin with.
     await expect(page.getByTestId('record-camera')).toHaveCount(0);
     await expect(page.getByTestId('presenter-stamps')).toHaveCount(0);
@@ -463,17 +514,24 @@ test.describe('presenter view, tidied', () => {
     await page.getByTestId('presenter-stamp-⭐').click();
     await expect(page.getByTestId('presenter-stamp-⭐')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('presenter-show-celebrations').click();
+    const celebrations = page.getByTestId('presenter-celebrations').getByRole('button');
+    const positions = await celebrations.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return { top: box.top, height: box.height };
+      }),
+    );
+    expect(new Set(positions.map(({ top }) => top)).size).toBeGreaterThan(1);
+    expect(positions.every(({ height }) => height >= 48)).toBe(true);
     await page.getByTestId('presenter-celebrate-confetti').click();
     await expect(page.getByTestId('celebration-play').first()).toBeAttached();
 
     // Switched off, gone; and the choices are remembered next time.
     await page.getByTestId('presenter-show-record').click();
     await expect(page.getByTestId('record-camera')).toHaveCount(0);
-    await page.getByTestId('audience-close').click();
+    await page.getByTestId('present-stop').click();
     await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
-    const opened = page.context().waitForEvent('page');
-    await page.getByTestId('presenter-view').click();
-    await opened;
+    await page.getByTestId('present-start').click();
     await expect(page.getByTestId('presenter-stamps')).toBeVisible();
     await expect(page.getByTestId('presenter-celebrations')).toBeVisible();
     await expect(page.getByTestId('record-camera')).toHaveCount(0);
@@ -483,7 +541,8 @@ test.describe('presenter view, tidied', () => {
     page,
   }) => {
     await threeFrames(page);
-    await openPresenterView(page);
+    await presentWithAudience(page);
+    await page.getByTestId('presenter-show-notes').click();
     const notes = page.getByTestId('presenter-notes');
     const before = (await notes.boundingBox())!;
     const handle = (await page.getByTestId('presenter-divider').boundingBox())!;
@@ -501,16 +560,15 @@ test.describe('presenter view, tidied', () => {
     // Remembered.
     await page.reload();
     await page.getByTestId('present-start').click();
-    const opened = page.context().waitForEvent('page');
-    await page.getByTestId('presenter-view').click();
-    await opened;
+    await page.getByTestId('presenter-show-notes').click();
     const again = (await page.getByTestId('presenter-notes').boundingBox())!;
     expect(Math.abs(again.height - after.height)).toBeLessThan(4);
   });
 
   test('each slide’s notes keep their place, and the wheel scrolls them', async ({ page }) => {
     await threeFrames(page);
-    await openPresenterView(page);
+    await presentWithAudience(page);
+    await page.getByTestId('presenter-show-notes').click();
     const field = page.getByTestId('presenter-notes-field');
     const long = Array.from({ length: 40 }, (_, index) => `Line ${index + 1}`).join('\n');
     await field.fill(long);
@@ -525,16 +583,17 @@ test.describe('presenter view, tidied', () => {
 
     // To the next slide and back: where it was.
     await page.getByTestId('slide-next-big').click();
-    await expect(page.getByTestId('presenter-slide')).toHaveText(/Slide 2 of 3/);
+    await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
     await page.getByTestId('slide-previous-big').click();
-    await expect(page.getByTestId('presenter-slide')).toHaveText(/Slide 1 of 3/);
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 3');
     await expect.poll(() => field.evaluate((node) => node.scrollTop)).toBe(kept);
   });
 
   test('on a phone on its side the notes sit down the right', async ({ page }) => {
     await threeFrames(page);
     await page.setViewportSize({ width: 844, height: 390 });
-    await openPresenterView(page);
+    await presentWithAudience(page);
+    await page.getByTestId('presenter-show-notes').click();
     const notes = page.getByTestId('presenter-notes');
     await expect(notes).toHaveAttribute('data-side', 'right');
     const box = (await notes.boundingBox())!;
@@ -546,7 +605,7 @@ test.describe('presenter view, tidied', () => {
     page,
   }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     const surround = () => middleFraction(audience, 'audience-canvas', SURROUND, 0.95);
     await expect.poll(surround).toBeGreaterThan(0.05);
     const whole = await surround();
@@ -566,7 +625,7 @@ test.describe('presenter view, tidied', () => {
 
   test('the audience window’s full-screen button leaves only the slide', async ({ page }) => {
     await threeFrames(page);
-    const audience = await openPresenterView(page);
+    const audience = await presentWithAudience(page);
     await audience.mouse.move(300, 300);
     await audience.getByTestId('audience-fullscreen').click();
     await expect

@@ -6,7 +6,6 @@ import { useUiPrefs } from '@/state/uiPrefs';
 import { useNotesScroll } from '@/workshop/notesScroll';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { useBoardStore } from '@/state/boardStore';
-import { closeAudienceWindow } from '@/workshop/audience';
 import { framesInOrder, usePresentation } from '@/workshop/presentation';
 import { RecordControls } from './RecordControls';
 import { SlidePicture } from './SlidePicture';
@@ -16,25 +15,9 @@ import styles from './PresenterNotes.module.css';
 /** Typing is written to the board this long after the last key, as one step. */
 const SAVE_AFTER_MS = 400;
 
-const clock = (ms: number) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const mm = String(minutes % 60).padStart(hours > 0 ? 2 : 1, '0');
-  return `${hours > 0 ? `${hours}:` : ''}${mm}:${String(seconds % 60).padStart(2, '0')}`;
-};
-
-/**
- * Presenter view's own half, along the bottom of the board while the audience window
- * is open: where the talk is, how long it has run, what comes next, and this slide's
- * notes — kept on the frame, so they are there next time, on any device. The slide
- * above is what the audience window shows.
- */
 export function PresenterNotes() {
   const presenting = usePresentation((state) => state.presenting);
-  const audience = usePresentation((state) => state.audience);
-  if (!presenting || !audience) return null;
-  return <Notes />;
+  return presenting ? <Notes /> : null;
 }
 
 /** Below this height a landscape stage is a phone on its side: the notes go to the right. */
@@ -43,7 +26,6 @@ const SHORT_STAGE = 520;
 function Notes() {
   const ref = useRef<HTMLElement | null>(null);
   const frameId = usePresentation((state) => state.frame);
-  const since = usePresentation((state) => state.audienceSince);
   const elements = useBoardStore((state) => state.elements);
   const stage = useBoardStore((state) => state.stageSize);
   const editable = useBoardAccess(selectCanEdit);
@@ -52,7 +34,9 @@ function Notes() {
   const showStamps = useUiPrefs((state) => state.presenterStamps);
   const showCelebrations = useUiPrefs((state) => state.presenterCelebrations);
   const recording = useRecorder((state) => state.state);
-  const [now, setNow] = useState(() => Date.now());
+  const [showNotes, setShowNotes] = useState(false);
+  const [showNext, setShowNext] = useState(false);
+  const showBody = showNotes || showNext;
 
   const frames = framesInOrder(elements);
   const index = frames.findIndex((frame) => frame.id === frameId);
@@ -61,7 +45,7 @@ function Notes() {
 
   // A phone on its side: the notes down the right, so the slide keeps its height.
   const side: 'bottom' | 'right' =
-    stage.width > stage.height && stage.height < SHORT_STAGE ? 'right' : 'bottom';
+    showBody && stage.width > stage.height && stage.height < SHORT_STAGE ? 'right' : 'bottom';
   const length = side === 'right' ? stage.width : stage.height;
   const fraction = share ?? (side === 'right' ? 0.42 : 0.36);
   const size = Math.round(Math.max(150, Math.min(length - 120, length * fraction)));
@@ -84,32 +68,20 @@ function Notes() {
   }, [side]);
   useEffect(() => () => usePresentation.setState({ notesInset: 0, notesSide: 'bottom' }), []);
 
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
-
   return (
     <section
       ref={ref}
       className={styles.notes}
       data-side={side}
-      style={side === 'right' ? { width: size } : { height: size }}
+      style={side === 'right' ? { width: size } : showBody ? { height: size } : undefined}
       aria-label="Presenter view"
       data-hud
       data-testid="presenter-notes"
     >
-      <Divider side={side} length={length} />
+      {showBody ? <Divider side={side} length={length} /> : null}
       <div className={styles.head}>
-        <span className={styles.where} data-testid="presenter-slide">
-          Slide {index + 1} of {frames.length}
-          {frame?.text ? <span className={styles.title}> — {frame.text}</span> : null}
-        </span>
-        <span className={styles.next} data-testid="presenter-next">
-          {next ? `Next: ${next.text || `slide ${index + 2}`}` : 'Last slide'}
-        </span>
-        <span className={styles.clock} title="Time since presenter view opened">
-          {since ? clock(now - since) : ''}
+        <span className={styles.where} data-testid="presentation-counter" title={frame?.text}>
+          {index + 1} / {frames.length}
         </span>
         <span className={styles.switches} role="group" aria-label="Show in presenter view">
           <Toggle
@@ -134,33 +106,42 @@ function Notes() {
             testId="presenter-show-celebrations"
             onChange={(on) => useUiPrefs.setState({ presenterCelebrations: on })}
           />
-        </span>
-        <button
-          type="button"
-          className={styles.close}
-          title="Close the audience window; presenting carries on here"
-          data-testid="audience-close"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={closeAudienceWindow}
-        >
-          <span className={styles.long}>Close audience window</span>
-          <span className={styles.short}>Close</span>
-        </button>
-      </div>
-      {recordShown ? <RecordControls /> : null}
-      {showStamps ? <StampRow /> : null}
-      {showCelebrations ? <CelebrationRow /> : null}
-      <div className={styles.body}>
-        {frame ? (
-          <NoteField
-            key={frame.id}
-            frameId={frame.id}
-            saved={frame.notes ?? ''}
-            editable={editable}
+          <Toggle
+            label="Notes"
+            icon="✎"
+            on={showNotes}
+            testId="presenter-show-notes"
+            onChange={setShowNotes}
           />
-        ) : null}
-        <NextSlide frame={next} elements={elements} />
+          <Toggle
+            label="Next slide"
+            icon="▣"
+            on={showNext}
+            testId="presenter-show-next"
+            onChange={setShowNext}
+          />
+        </span>
       </div>
+      {recordShown || showStamps || showCelebrations ? (
+        <div className={styles.extras}>
+          {recordShown ? <RecordControls /> : null}
+          {showStamps ? <StampRow /> : null}
+          {showCelebrations ? <CelebrationRow /> : null}
+        </div>
+      ) : null}
+      {showBody ? (
+        <div className={styles.body}>
+          {showNotes && frame ? (
+            <NoteField
+              key={frame.id}
+              frameId={frame.id}
+              saved={frame.notes ?? ''}
+              editable={editable}
+            />
+          ) : null}
+          {showNext ? <NextSlide frame={next} elements={elements} /> : null}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -230,7 +211,7 @@ function StampRow() {
 function CelebrationRow() {
   return (
     <div
-      className={styles.row}
+      className={styles.celebrations}
       role="group"
       aria-label="Celebrations"
       data-testid="presenter-celebrations"
@@ -240,12 +221,13 @@ function CelebrationRow() {
           key={effect.kind}
           type="button"
           className={styles.chip}
+          aria-label={effect.label}
           title={effect.label}
           data-testid={`presenter-celebrate-${effect.kind}`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => celebrate(effect.kind)}
         >
-          <span aria-hidden="true">{effect.emoji}</span> {effect.label}
+          <span aria-hidden="true">{effect.emoji}</span>
         </button>
       ))}
     </div>
@@ -321,7 +303,7 @@ function NoteField({
     if (pending.current === null) setDraft(saved);
   }, [saved]);
 
-  // Moving to the next slide, or leaving presenter view, saves what was typed.
+  // Moving slides, hiding notes or ending the presentation saves what was typed.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => write(), []);
 
@@ -377,7 +359,7 @@ function NextSlide({
       ) : (
         <div className={styles.upNextEnd}>End of the slides</div>
       )}
-      <figcaption className={styles.upNextLabel}>Next</figcaption>
+      <figcaption className={styles.upNextLabel}>{frame?.text || 'Next slide'}</figcaption>
     </figure>
   );
 }

@@ -124,6 +124,15 @@ items with `arrangementOf`. The normal arrange commands start at 24 board units.
 The minus and plus buttons adjust the current gap by eight, down to zero, as one
 undo step per press.
 
+Presenter controls (28 November): `startPresentation` opens the one Presenter view
+and switches to the laser. **Audience** opens or focuses the optional slides-only
+window. Its state controls media routing and recording access, while the presenter
+panel and large slide arrows depend on `presenting`. **End** stops the presentation
+and closes the popup. `PresenterNotes` has one counter beside its switches and no
+elapsed timer. Notes and Next slide each start off for every presentation. With
+both off the presenter panel fits its controls. When either is on, the
+divider sets how much space it takes. Celebrations wrap in an icon grid.
+
 Phase 9 in one paragraph: pages (`element.page`, absent = first page; removed on 20
 November — see below), presentation (`src/workshop/presentation.ts`, followers fit the
 presenter's frame via presence `present`), a timer and dot votes in the document's

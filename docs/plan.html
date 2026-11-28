@@ -749,7 +749,7 @@ tests/          unit (Vitest) + end-to-end (Playwright)</code></pre>
         <ol>
           <li>Open a board — <strong>no page tabs and no add-page button</strong>, on a phone or a laptop.</li>
           <li>Where the pages were, <strong>Present frames</strong> — grey until the board has a frame; with a frame selected it reads <strong>Present from frame N</strong>. Built: the owner's, as presenting always was; it steps aside while presenting.</li>
-          <li>Open Insert — <strong>no Present frames, no Presenter view</strong>. Presenter view opens from the slide controls once you present.</li>
+          <li>Open Insert — <strong>no Present frames</strong>. Click <strong>Present frames</strong> in the controls to open Presenter view and pick up the laser. The audience window opens only when you click <strong>Audience</strong>.</li>
           <li>On a board with someone else on it, the button that makes everyone follow you reads <strong>Follow me</strong>, and <strong>Stop follow me</strong> while it is on.</li>
           <li>Open a board that had more than one page — <strong>page 1 is what you see; the other pages are gone</strong>. Built: removed by the first person who can edit to open it; version history still has them.</li>
         </ol>
@@ -770,7 +770,7 @@ tests/          unit (Vitest) + end-to-end (Playwright)</code></pre>
           <li>Presenting, drag with the hand — <strong>at the slide's size a swipe goes to the next or previous slide</strong>; zoomed in, <strong>it moves around inside the slide and never past its edges</strong>.</li>
           <li>Draw with the laser and stop — <strong>it fades within about a second and a half</strong>; a second press <strong>starts a new mark</strong>, not joined to the last; changing slide <strong>clears every mark</strong>, on every screen.</li>
           <li>Select a frame — the side panel offers <strong>This screen, Phone landscape, Phone portrait and Laptop</strong> sizes; presenting it fills that screen.</li>
-          <li>On a phone, <strong>the previous and next buttons are big</strong>, and "Presenter view" sits on one line.</li>
+          <li>On a phone, <strong>the previous and next buttons are big</strong> and sit beside the slide. <strong>Audience</strong> and <strong>End</strong> stay in the controls.</li>
         </ol>
         <p class="gate"><b>Gate</b> — items 3 and 4.</p>
       </div>
@@ -788,7 +788,7 @@ tests/          unit (Vitest) + end-to-end (Playwright)</code></pre>
           <li>Presenter view on a phone, <strong>upright and on its side</strong> — the slide, controls and notes are all usable.</li>
           <li>One <strong>Record</strong> switch shows or hides everything about recording; <strong>Stamps</strong> and <strong>Celebrations</strong> switches do the same for theirs.</li>
           <li>Drag <strong>the divider</strong> between the slide and the controls — it stays where you leave it.</li>
-          <li>The top toolbar is <strong>one row</strong>; previous, next, End presenter view and Exit are <strong>one row</strong>. Built: one row on a phone and a tablet; in the narrow pane down the right of a laptop they stay stacked, as there is no room for one row there.</li>
+          <li>The presenter panel has <strong>one slide counter beside the toggles</strong>. Notes and Next slide start off and can each be enabled. Celebrations show as large icons across multiple rows. The <strong>End</strong> button closes the presentation and its audience window.</li>
           <li>Scroll a slide's notes, go next and back — <strong>the notes are where you left them</strong>; the mouse wheel over the notes <strong>scrolls them</strong>.</li>
           <li>In the audience window, the <strong>full-screen button</strong> leaves nothing but the slide.</li>
           <li>(Added 26 November.) Present, and on someone else's screen following you press <strong>Watch full screen</strong> — <strong>only the slide shows</strong>, no toolbar or panels; Escape, or the end of the presentation, brings their controls back.</li>

@@ -165,7 +165,7 @@ test.describe('presenting', () => {
     await page.mouse.down();
     await page.mouse.move(stage.x + 400, stage.y + 260, { steps: 8 });
     await page.mouse.up();
-    await page.getByTestId('slide-next').click();
+    await page.getByTestId('slide-next-big').click();
     await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
     await page.getByTestId('present-stop').click();
     await expect(layerItems(page)).toHaveCount(5);
@@ -234,10 +234,12 @@ test.describe('presenting with the hand and the laser', () => {
     await present(page);
     await page.getByTestId('tool-hand').click();
     const stage = await stageBox(page);
-    const middle: [number, number] = [stage.x + stage.width / 2, stage.y + stage.height / 2];
+    const panel = (await page.getByTestId('presenter-notes').boundingBox())!;
+    const height = panel.y - stage.y;
+    const middle: [number, number] = [stage.x + stage.width / 2, stage.y + height / 2];
     const edges = [
-      { x: stage.x, y: stage.y, w: 14, h: stage.height },
-      { x: stage.x + stage.width - 14, y: stage.y, w: 14, h: stage.height },
+      { x: stage.x, y: stage.y, w: 14, h: height },
+      { x: stage.x + stage.width - 14, y: stage.y, w: 14, h: height },
     ];
 
     // At the slide's own size, a swipe left goes on, a swipe right goes back…
@@ -256,7 +258,7 @@ test.describe('presenting with the hand and the laser', () => {
     // Zoomed in, the hand moves about the slide, but no further than its edges: the
     // surround never comes into view, however far it is dragged.
     for (let step = 0; step < 4; step += 1) await page.keyboard.press('Equal');
-    const whole = { x: stage.x, y: stage.y, w: stage.width, h: stage.height };
+    const whole = { x: stage.x, y: stage.y, w: stage.width, h: height };
     await expect.poll(() => colourFraction(page, SURROUND, whole)).toBeLessThan(0.01);
     await sweep(page, [middle[0] - 400, middle[1] - 200], [middle[0] + 400, middle[1] + 250]);
     await sweep(page, [middle[0] - 400, middle[1] - 200], [middle[0] + 400, middle[1] + 250]);
@@ -502,7 +504,7 @@ test.describe('numbered frames', () => {
     // the import, and presenting would start from them: put them down first.)
     await page.keyboard.press('Escape');
     await present(page);
-    await page.getByTestId('slide-next').click();
+    await page.getByTestId('slide-next-big').click();
     await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
     const stage = await stageBox(page);
     const all = { x: stage.x, y: stage.y, w: stage.width, h: stage.height };
