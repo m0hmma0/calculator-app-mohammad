@@ -90,6 +90,37 @@ async function geometry(page: Page, id: string) {
   };
 }
 
+test('dropping leaves frame items loose and manual grouping synchronizes across editors', async ({
+  browser,
+}) => {
+  const { a, b, close } = await twoWindows(browser, 'frame-group');
+  try {
+    await drawRect(a, [320, 240], [560, 460], 'KeyF');
+    await drawRect(a, [140, 280], [220, 340]);
+    await expect(layers(b)).toHaveText(['rect', 'frame']);
+    await layers(b).first().getByRole('button').click();
+    const x = b.getByTestId('geo-x');
+    const before = Number(await x.innerText());
+
+    await a.keyboard.down('Control');
+    await a.mouse.move(180, 310);
+    await a.mouse.down();
+    await a.mouse.move(400, 310, { steps: 8 });
+    await a.mouse.up();
+    await a.keyboard.up('Control');
+    await expect(x).toHaveText(String(before + 220));
+    await expect(layers(b)).toHaveText(['rect', 'frame']);
+    await a.keyboard.press('ControlOrMeta+KeyA');
+    await a.getByTestId('group').click();
+    await expect(layers(b)).toHaveText(['frame']);
+    await expect(b.getByTestId('ungroup')).toBeEnabled();
+    await b.getByTestId('ungroup').click();
+    await expect(layers(a)).toHaveText(['rect', 'frame']);
+  } finally {
+    await close();
+  }
+});
+
 async function layerIds(page: Page) {
   return page
     .getByTestId('layers')

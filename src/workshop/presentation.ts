@@ -8,7 +8,7 @@ import { selectionAABB } from '@/model/bounds';
 import type { BoardElement } from '@/model/element';
 import { keysBetween } from '@/model/zorder';
 import { setViewportGuard, useBoardStore } from '@/state/boardStore';
-import { closeAudienceWindow, openAudienceWindow } from './audience';
+import { closeAudienceWindow } from './audience';
 import { closeRemote } from './remote';
 
 /** Margin around a frame in presentation, in screen pixels. */
@@ -21,9 +21,9 @@ interface PresentationStore {
   presenting: boolean;
   /** The frame on screen, by id, so frames added or moved mid-talk do not skip it. */
   frame: string | null;
-  /** Presenter view: the audience window is open (`src/workshop/audience.ts`). */
+  /** The optional audience window is open (`src/workshop/audience.ts`). */
   audience: boolean;
-  /** When it opened, for the presenter's clock. */
+  /** When the audience window opened, for the remote's clock. */
   audienceSince: number | null;
   /** When presenting began (epoch ms), for a remote control's clock. */
   startedAt: number | null;
@@ -165,7 +165,7 @@ export function renumberFrame(frameId: string, number: number): void {
  * (a tall screen or a phone; on a wide one they are in the pane), so they never cover
  * the slide.
  */
-const BAR_ROOM = 64;
+export const PRESENTATION_BAR_ROOM = 64;
 
 /**
  * The part of the stage the slide is shown in: all of it, less presenter view's notes
@@ -173,19 +173,22 @@ const BAR_ROOM = 64;
  */
 function slideArea(): Size {
   const { stageSize } = useBoardStore.getState();
-  const { audience, notesInset, notesSide } = usePresentation.getState();
-  const inset = audience ? notesInset : 0;
+  const { notesInset, notesSide } = usePresentation.getState();
   const bar =
-    typeof window !== 'undefined' && !window.matchMedia?.(SIDE_PANE_QUERY).matches ? BAR_ROOM : 0;
+    typeof window !== 'undefined' && !window.matchMedia?.(SIDE_PANE_QUERY).matches
+      ? PRESENTATION_BAR_ROOM
+      : 0;
   return notesSide === 'right'
-    ? { width: stageSize.width - inset, height: stageSize.height - bar }
-    : { width: stageSize.width, height: stageSize.height - inset - bar };
+    ? {
+        width: Math.max(1, stageSize.width - notesInset),
+        height: Math.max(1, stageSize.height - bar),
+      }
+    : { width: stageSize.width, height: Math.max(1, stageSize.height - notesInset - bar) };
 }
 
 /** The view that shows the whole frame: the slide at its own size. */
 function fittedView(frame: Rect): Viewport {
   const size = slideArea();
-  if (!usePresentation.getState().audience) return fitToRect(frame, size, PRESENT_PADDING);
   // In presenter view the big previous and next buttons sit either side: the slide
   // fits between them, centred.
   const room = { width: Math.max(1, size.width - 2 * ARROW_ROOM), height: size.height };
@@ -266,6 +269,7 @@ let stopWatching: (() => void) | null = null;
  * (`selectedFrame`), otherwise from the first frame.
  */
 export function startPresentation(): boolean {
+  if (usePresentation.getState().presenting) return true;
   const { elements, selection } = useBoardStore.getState();
   const frames = framesInOrder(elements);
   if (frames.length === 0) return false;
@@ -274,6 +278,7 @@ export function startPresentation(): boolean {
   // Presenting is spotlighting: everyone else on the board follows along.
   usePresence.setState({ spotlight: true, following: null });
   useBoardStore.getState().clearSelection();
+  useBoardStore.getState().setTool('laser');
   usePresentation.setState({ presenting: true, startedAt: Date.now() });
   setViewportGuard(guardSlide);
   show(first.id);
@@ -281,13 +286,9 @@ export function startPresentation(): boolean {
   const stopStage = useBoardStore.subscribe((state, previous) => {
     if (state.stageSize !== previous.stageSize) show(usePresentation.getState().frame);
   });
-  // Presenter view opening or closing, or its notes growing, changes the room too.
+  // The presenter panel growing or shrinking changes the room too.
   const stopNotes = usePresentation.subscribe((state, previous) => {
-    if (
-      state.audience !== previous.audience ||
-      state.notesInset !== previous.notesInset ||
-      state.notesSide !== previous.notesSide
-    ) {
+    if (state.notesInset !== previous.notesInset || state.notesSide !== previous.notesSide) {
       show(state.frame);
     }
   });
@@ -300,13 +301,19 @@ export function startPresentation(): boolean {
 
 export function stopPresentation(): void {
   // The audience window goes with the presentation, as a slide show's does.
-  closeAudienceWindow();
-  closeRemote();
   stopWatching?.();
   stopWatching = null;
+  closeAudienceWindow();
+  closeRemote();
   setViewportGuard(null);
   delete document.documentElement.dataset.presenting;
-  usePresentation.setState({ presenting: false, frame: null, startedAt: null });
+  usePresentation.setState({
+    presenting: false,
+    frame: null,
+    startedAt: null,
+    notesInset: 0,
+    notesSide: 'bottom',
+  });
   usePresence.setState({ spotlight: false, present: null });
 }
 
@@ -317,20 +324,4 @@ export function stepPresentation(step: number): void {
   const current = frames.findIndex((frame) => frame.id === usePresentation.getState().frame);
   const next = Math.min(frames.length - 1, Math.max(0, (current === -1 ? 0 : current) + step));
   show(frames[next]!.id);
-}
-
-/**
- * Presenter view: presents (if not already) and opens the audience window, which
- * shows only the slides. False when there are no frames or the browser blocked the
- * window. Must run inside the click that asked for it.
- */
-export function startPresenterView(): 'started' | 'no-frames' | 'blocked' {
-  const wasPresenting = usePresentation.getState().presenting;
-  if (!wasPresenting && framesInOrder(useBoardStore.getState().elements).length === 0) {
-    return 'no-frames';
-  }
-  // The window first, while the click still counts: presenting changes the page.
-  if (!openAudienceWindow()) return 'blocked';
-  if (!wasPresenting) startPresentation();
-  return 'started';
 }

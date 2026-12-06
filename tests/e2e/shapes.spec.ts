@@ -363,6 +363,53 @@ test.describe('arranging', () => {
     expect(after).toHaveLength(3);
   });
 
+  test('the side panel moves layers to either end, and new frames start at the back', async ({
+    page,
+  }) => {
+    await draw(page, 'KeyR', { x: 340, y: 280 }, { x: 460, y: 380 });
+    await draw(page, 'KeyO', { x: 370, y: 300 }, { x: 490, y: 400 });
+    await draw(page, 'KeyF', { x: 300, y: 240 }, { x: 530, y: 440 });
+
+    const layers = page.getByTestId('layers').locator('li');
+    await expect(layers).toHaveText(['ellipse', 'rect', 'frame']);
+
+    const inspector = page.getByTestId('inspector');
+    await inspector.getByRole('button', { name: 'Bring to front' }).click();
+    await expect(layers).toHaveText(['frame', 'ellipse', 'rect']);
+    await inspector.getByRole('button', { name: 'Send to back' }).click();
+    await expect(layers).toHaveText(['ellipse', 'rect', 'frame']);
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    await expect(layers).toHaveText(['frame', 'ellipse', 'rect']);
+
+    // Duplicating a frame that was moved to the front still starts the copy at the back.
+    await layers.first().getByRole('button').click();
+    await page.keyboard.press('ControlOrMeta+KeyD');
+    await expect(layers).toHaveText(['frame', 'ellipse', 'rect', 'frame']);
+    await expect(layers.last().getByRole('button')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('Fit width uses the containing frame from the side panel and right-click menu', async ({
+    page,
+  }) => {
+    const fit = page.getByTestId('inspector').getByRole('button', { name: 'Fit width' });
+    await draw(page, 'KeyR', { x: 100, y: 150 }, { x: 220, y: 210 });
+    await expect(fit).toBeDisabled();
+    await draw(page, 'KeyF', { x: 300, y: 240 }, { x: 700, y: 540 });
+    await draw(page, 'KeyR', { x: 430, y: 330 }, { x: 550, y: 390 });
+    const before = await geo(page);
+
+    await fit.click();
+    const after = await geo(page);
+    expect(after).toMatchObject({ w: 400, h: 200 });
+    expect(after.x).toBe(before.x - 130);
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    expect(await geo(page)).toEqual(before);
+
+    await page.mouse.click(480, 350, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Fit width' }).click();
+    expect(await geo(page)).toEqual(after);
+  });
+
   // Checklist item 12.
   test('arranging puts overlapping shapes in a row, then in a column', async ({ page }) => {
     // Three 60×80 rectangles, one on top of another.
@@ -373,13 +420,89 @@ test.describe('arranging', () => {
     const piled = await geo(page);
     expect(piled).toMatchObject({ w: 60, h: 80 });
 
-    // Side by side, 24 apart, tops lined up.
     await page.getByTestId('arrange-row').click();
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 24 * 2, h: 80 });
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 48 * 2, h: 80 });
+    const spacing = page.getByLabel('Current spacing');
+    await expect(spacing).toHaveText('48');
+    await page.getByRole('button', { name: 'Increase spacing' }).click();
+    await expect(spacing).toHaveText('56');
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60 * 3 + 56 * 2, h: 80 });
 
-    // One under another, lefts lined up.
     await page.getByTestId('arrange-column').click();
-    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 24 * 2 });
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 48 * 2 });
+    await page.getByRole('button', { name: 'Decrease spacing' }).click();
+    await expect(spacing).toHaveText('40');
+    expect(await geo(page)).toMatchObject({ x: piled.x, y: piled.y, w: 60, h: 80 * 3 + 40 * 2 });
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    await expect(spacing).toHaveText('48');
+  });
+
+  test('column arranging aligns frame edges and clears protruding group members', async ({
+    page,
+  }) => {
+    await draw(page, 'KeyF', { x: 300, y: 180 }, { x: 500, y: 300 });
+    await draw(page, 'KeyR', { x: 190, y: 250 }, { x: 340, y: 420 });
+    await page.keyboard.press('ControlOrMeta+KeyA');
+    await page.getByTestId('group').click();
+    await draw(page, 'KeyF', { x: 460, y: 355 }, { x: 700, y: 495 });
+    await page.keyboard.press('ControlOrMeta+KeyA');
+
+    const badges = page.getByTestId(/^frame-number-/);
+    const positions = () =>
+      badges.evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          x: parseFloat((node as HTMLElement).style.left),
+          y: parseFloat((node as HTMLElement).style.top),
+        })),
+      );
+    await page.getByTestId('arrange-column').click();
+    const [first, second] = await positions();
+    expect(first!.x).toBeCloseTo(second!.x, 5);
+    expect(second!.y - first!.y).toBeCloseTo(240 + 48, 5);
+    await page.getByRole('button', { name: 'Increase spacing' }).click();
+    const [expandedFirst, expandedSecond] = await positions();
+    expect(expandedFirst!.x).toBeCloseTo(expandedSecond!.x, 5);
+    expect(expandedSecond!.y - expandedFirst!.y).toBeCloseTo(240 + 56, 5);
+  });
+
+  test('dropping an item inside a frame leaves it independently selectable and movable', async ({
+    page,
+  }) => {
+    await draw(page, 'KeyF', { x: 300, y: 190 }, { x: 500, y: 390 });
+    await draw(page, 'KeyR', { x: 150, y: 250 }, { x: 230, y: 310 });
+    const original = await geo(page);
+    await dragFrom(page, { x: 190, y: 280 }, { x: 410, y: 280 }, ['Control']);
+    await expect(page.getByTestId('layers').locator('li')).toHaveText(['rect', 'frame']);
+    await expect(page.getByTestId('ungroup')).toBeDisabled();
+    await dragFrom(page, { x: 410, y: 280 }, { x: 430, y: 310 }, ['Control']);
+    expect(await geo(page)).toEqual({ ...original, x: original.x + 240, y: original.y + 30 });
+    await page.reload();
+    await expect(page.getByTestId('layers').locator('li')).toHaveText(['rect', 'frame']);
+  });
+
+  test('dragging a frame over another leaves both frames separate', async ({ page }) => {
+    await draw(page, 'KeyF', { x: 270, y: 240 }, { x: 470, y: 440 });
+    await draw(page, 'KeyF', { x: 510, y: 250 }, { x: 680, y: 420 });
+    await dragFrom(page, { x: 590, y: 320 }, { x: 400, y: 320 }, ['Control']);
+    await expect(page.getByTestId('layers').locator('li')).toHaveText(['frame', 'frame']);
+    await expect(page.getByTestId('ungroup')).toBeDisabled();
+  });
+
+  test('a frame leaves detached content behind even while it remains inside', async ({ page }) => {
+    await draw(page, 'KeyF', { x: 320, y: 240 }, { x: 560, y: 460 });
+    await draw(page, 'KeyR', { x: 140, y: 280 }, { x: 220, y: 340 });
+    await dragFrom(page, { x: 180, y: 310 }, { x: 400, y: 310 }, ['Control']);
+    await page.keyboard.press('ControlOrMeta+KeyA');
+    await page.getByTestId('group').click();
+    await page.mouse.click(400, 310, { button: 'right' });
+    await page.getByRole('menuitem', { name: 'Ungroup' }).click();
+    const detached = await geo(page);
+
+    await dragFrom(page, { x: 530, y: 420 }, { x: 680, y: 420 }, ['Control']);
+    const layers = page.getByTestId('layers').locator('li');
+    await expect(layers).toHaveText(['rect', 'frame']);
+    await layers.first().getByRole('button').click();
+    expect(await geo(page)).toEqual(detached);
   });
 });
 

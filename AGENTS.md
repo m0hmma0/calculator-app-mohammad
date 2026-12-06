@@ -98,6 +98,41 @@ Everything belongs to the user; agents only hold a deploy key.
 Short histories of the parts most worth knowing before touching them. The phase list
 itself is in README.md.
 
+Layer stacking: the side panel's **Send to back** and **Bring to front** use the
+existing fractional-key reorder commands. Each is a single undoable action and keeps
+the selected elements in their relative order. New top-level frames start behind
+existing content, including frames added through import, paste or duplication.
+
+Fit width: the side panel and context menu call `fitSelectionWidth` for one unlocked
+element. `src/model/fitWidth.ts` finds the smallest visible frame around the element's
+centre and fits its horizontal span in the frame's coordinate space. Scaling uses one
+undo step, preserves rotation and proportions, and keeps the original vertical centre
+as far as the frame allows. A box that follows its text becomes fixed-height when
+resized so that it keeps its proportions. Frames, groups and bound connectors are
+ineligible.
+
+Frame grouping: dropping an item overlapping a frame leaves it independent.
+Existing groups and manual grouping use `parentId`. The frame itself keeps its
+geometry for presentation. Ungroup on a frame releases its direct members in place.
+`frameDetached` keeps released items out of the legacy carry-by-position behavior.
+Frames never join each other.
+
+Row and column spacing: the side panel detects equal gaps in the selected aligned
+items with `arrangementOf`. Arrange aligns the frames' own edges and packs the full
+group bounds. Its gap starts at 48 board units, with extra room for frame titles
+when needed at the current zoom.
+The minus and plus buttons adjust the current gap by eight, down to zero, as one
+undo step per press.
+
+Presenter controls (28 November): `startPresentation` opens the one Presenter view
+and switches to the laser. **Audience** opens or focuses the optional slides-only
+window. Its state controls media routing and recording access, while the presenter
+panel and large slide arrows depend on `presenting`. **End** stops the presentation
+and closes the popup. `PresenterNotes` has one counter beside its switches and no
+elapsed timer. Notes and Next slide each start off for every presentation. With
+both off the presenter panel fits its controls. When either is on, the
+divider sets how much space it takes. Celebrations wrap in an icon grid.
+
 Phase 9 in one paragraph: pages (`element.page`, absent = first page; removed on 20
 November — see below), presentation (`src/workshop/presentation.ts`, followers fit the
 presenter's frame via presence `present`), a timer and dot votes in the document's

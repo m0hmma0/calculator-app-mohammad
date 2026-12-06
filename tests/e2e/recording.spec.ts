@@ -44,7 +44,7 @@ async function presenterView(page: Page) {
   await page.keyboard.press('Escape');
   await page.getByTestId('present-start').click();
   const opened = page.context().waitForEvent('page');
-  await page.getByTestId('presenter-view').click();
+  await page.getByTestId('present-audience').click();
   const audience = await opened;
   await expect(audience.getByTestId('audience')).toBeVisible();
   // Recording is behind its switch in presenter view (Phase 17c).
@@ -106,7 +106,7 @@ test('the camera shows on the audience slide, and is moved, sized and shaped fro
   await expect.poll(async () => (await cameraOnSlide(audience)).aspect).toBeCloseTo(9 / 16, 1);
 
   // Kept for next time, and off with presenter view.
-  await page.getByTestId('audience-close').click();
+  await page.getByTestId('present-stop').click();
   await expect.poll(() => audience.isClosed()).toBe(true);
   const kept = await page.evaluate(() => localStorage.getItem('sabboura:camera-layout'));
   expect(JSON.parse(kept!)).toMatchObject({ shape: 'wide' });
@@ -216,7 +216,7 @@ test('a recording gives videos at 1080p, sounds apart and together, and all of t
   await expect(page.getByTestId('record-source')).toContainText('from a 1000×500 window');
   await expect(page.getByTestId('record-source')).toContainText('full screen');
   await page.waitForTimeout(2000);
-  await page.getByTestId('slide-next').click();
+  await page.getByTestId('slide-next-big').click();
   await page.waitForTimeout(1500);
   await page.getByTestId('record-pause').click();
   await expect(page.getByTestId('record-time')).toHaveAttribute('data-state', 'paused');
@@ -324,7 +324,7 @@ test('the camera sits over a video on the slide, not behind it', async ({ page }
   await page.keyboard.press('Escape');
   await page.getByTestId('present-start').click();
   const opened = page.context().waitForEvent('page');
-  await page.getByTestId('presenter-view').click();
+  await page.getByTestId('present-audience').click();
   const audience = await opened;
   await expect(audience.locator('video[data-testid="embed-player"]')).toHaveCount(1);
   await page.getByTestId('presenter-show-record').click();

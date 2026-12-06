@@ -184,7 +184,7 @@ async function rowsOfTools(page: Page) {
 }
 
 // Asked for on 20 November: presenting on a phone, the tools take one row, before and
-// after full screen; the slide buttons are big and "Presenter view" is one line.
+// after full screen; the slide arrows are big and Audience fits in the controls.
 test.describe('presenting on a phone held upright', () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
 
@@ -195,11 +195,10 @@ test.describe('presenting on a phone held upright', () => {
     const bar = await box(page, 'presentation-bar');
     // The way through the slides takes the screen's width, with big buttons.
     expect(bar.width).toBeGreaterThan(330);
-    const next = await box(page, 'slide-next');
+    const next = await box(page, 'slide-next-big');
     expect(next.height).toBeGreaterThanOrEqual(44);
     expect(next.width).toBeGreaterThanOrEqual(50);
-    const view = await box(page, 'presenter-view');
-    expect(view.height).toBeLessThan(44);
+    const view = await box(page, 'present-audience');
     expect(view.x + view.width).toBeLessThanOrEqual(360);
   });
 });

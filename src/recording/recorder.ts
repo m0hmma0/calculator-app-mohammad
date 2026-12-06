@@ -139,7 +139,7 @@ export async function startRecording(): Promise<void> {
   const state = useRecorder.getState().state;
   if (state !== 'idle' && state !== 'done') return;
   const channel = audienceChannelName();
-  if (!channel) return fail('Open presenter view first: the recording is of its audience window.');
+  if (!channel) return fail('Open the audience window with Audience before recording.');
   const TrackProcessor = (window as Window & { MediaStreamTrackProcessor?: Processor })
     .MediaStreamTrackProcessor;
   if (

@@ -154,17 +154,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.slideSteps {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.slideSteps span {
-  white-space: nowrap;
-}
-
 .presentBar button,
 .slidesInPane button {
   border: 0;
@@ -178,13 +167,13 @@
   cursor: pointer;
 }
 
-.presentBar .exit,
-.slidesInPane .exit {
+.presentBar .action,
+.slidesInPane .action {
   font-size: 13px;
   padding: 0 10px;
 }
 
-.slidesInPane .exit {
+.slidesInPane .action {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
@@ -206,28 +195,12 @@
   max-width: 24ch;
 }
 
-.slidesInPane .exit[aria-pressed='true'] {
-  background: var(--surface-2);
-}
-
-/* Two words, or three, in the narrow pane: it grows to fit them. */
-.slidesInPane .viewToggle,
-.presentBar .viewToggle {
-  height: auto;
-  min-height: 28px;
-  line-height: 1.2;
-  padding: 4px 8px;
-}
-
 /* Along the bottom, every label on one line. */
 .presentBar button {
   white-space: nowrap;
 }
 
-/*
- * A phone (asked for on 20 November): the bar takes the screen's width, and the way
- * back and on gets the room — big previous and next buttons either side of the count.
- */
+/* On narrow screens the controls span the bottom of the stage. */
 @media (max-width: 640px), (max-height: 519px) {
   .presentBar {
     left: 8px;
@@ -247,21 +220,7 @@
     flex-shrink: 0;
   }
 
-  .presentBar .slideSteps {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .presentBar .slideSteps button {
-    flex: 1 1 0;
-    min-width: 52px;
-    height: 48px;
-    font-size: 30px;
-    line-height: 1;
-  }
-
-  .presentBar .exit,
-  .presentBar .viewToggle {
+  .presentBar .action {
     flex: none;
     min-height: 40px;
     padding: 0 10px;

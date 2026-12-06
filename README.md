@@ -151,13 +151,18 @@ are each a column, so a row still reads left to right). Choosing a number for on
 gives every frame on the page its number, so from then on the order stays as it is
 wherever the frames are moved. Insert → **Number frames automatically** takes the
 chosen numbers away again (one step to undo), so every frame is numbered by where it
-is once more. **Present frames** (on the controls; no longer in Insert, nor is
-Presenter view, which opens from the slide controls) starts from the selected frame — or the frame holding what
-is selected — and says so ("Present from frame 3"); with nothing selected, from frame 1.
-Ctrl/⌘ Enter does the same. The order is a fractional key on each frame (`slide`). Presenting shows the frame and nothing else, on a dark
-surround, without its outline or title, for the presenter and for everyone following;
-the control pane keeps the tools, Insert, undo and the slide controls (along the bottom
-on a tall screen). A PDF's pages come in as numbered frames, each holding its page.
+is once more. **Present frames** opens Presenter view in the current tab and selects
+the laser tool. It starts from the selected frame or the frame holding the selection
+and says so ("Present from frame 3"). With nothing selected it starts at frame 1.
+Ctrl/⌘ Enter does the same. The order is a fractional key on each frame (`slide`).
+A PDF's pages come in as numbered frames, each holding its page.
+
+Use the large arrows beside the slide to go back or forward. The slide number sits
+beside the presenter toggles. **Notes** and **Next slide** start hidden each time and can be
+shown independently. **Celebrations** opens a grid of large icons. **Audience** opens
+the slides-only window when you need it, including for recording. Closing that
+window keeps Presenter view open. **End** stops presenting and closes the audience
+window.
 
 Celebrations vary from play to play (colours, shapes, where they come from, the sound —
 never the same variation twice running) and pile up when started again while one is
@@ -409,6 +414,20 @@ Writing and drawing:
   (`pictureBox` in `src/media/images.ts`). Pasted with something selected, a picture
   takes its width and goes under it; a double click crops it.
 - **Picking up another tool** puts the selection down.
+- **Stacking layers** in the side panel: **back** and **front** move the selection one
+  step. **Send to back** and **Bring to front** move it all the way in one click. New
+  frames start at the back, even when added to a board that already has content.
+- **Fit width** in the side panel and the right-click menu resizes one unlocked item
+  to fill its frame from side to side, keeping its proportions. When frames overlap,
+  it uses the smallest visible one around the item's centre. Tall items can extend
+  past the frame vertically at full width.
+- **Frame grouping.** Dropping an item on a frame leaves it independently selectable.
+  Use **Group** to join one frame and its selected items. To release an existing
+  group, select its frame and choose **Ungroup** in the side panel or right-click menu.
+- **Row and column spacing.** Select multiple items and choose **in a row** or
+  **in a column** in the side panel. Frames line up by their edges, with room for
+  protruding group members and titles. The default gap is at least 48 board units.
+  Use **−** and **+** beside **Spacing** to adjust it while keeping the alignment and order.
 - **The right-click menu** has copy, paste (which reads the clipboard, and may ask
   first), duplicate, delete, lock, lock for others (the owner's), unlock, group,
   ungroup and the side panel, and

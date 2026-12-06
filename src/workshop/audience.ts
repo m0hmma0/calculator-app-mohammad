@@ -132,7 +132,7 @@ export function closeAudienceWindow(): void {
   const { window: opened, channel, stop } = open;
   open = null;
   stop();
-  // A recording ends with presenter view, and keeps what it has; the camera goes off.
+  // A recording ends with its audience window and keeps what it has; devices go off.
   void stopRecording();
   releaseDevices();
   try {
