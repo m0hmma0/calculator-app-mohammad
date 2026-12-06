@@ -65,6 +65,12 @@ Everything belongs to the user; agents only hold a deploy key.
 
 - **Branch:** develop on `claude/collaborative-whiteboard-app-hqkq5u`. Never push to
   `main`; open a pull request only when asked.
+- **More than one agent works here** (Claude Code and others, on this same branch), and
+  each deploys. Before starting, and again **before every deploy**,
+  `git fetch origin <branch> && git merge FETCH_HEAD`: a deploy builds what is checked
+  out, so deploying a stale checkout takes other agents' live work off the site. On
+  6 December a deploy without the 28 November commits did that for three minutes.
+  `npx wrangler deployments list` shows who deployed what and when.
 - **"The faster way"** (agreed 26 November): run `npm run check` and the Playwright
   specs that touch the change locally, commit, push, **deploy at once**
   (`npm run deploy`; apply any new migration remotely first), then look at CI on GitHub
