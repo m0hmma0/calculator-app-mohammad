@@ -297,6 +297,92 @@ test('over a page the wheel scrolls what can scroll, then moves the board', asyn
   await expect.poll(async () => (await at()).y).toBeLessThan(start.y - 20);
 });
 
+test.describe('touch over a page', () => {
+  test.use({ hasTouch: true });
+
+  // 6 December: on a phone, over a page, the board could not be panned or zoomed — the
+  // page took every touch. Two fingers now move and zoom the board; one finger scrolls
+  // what can scroll and moves the board where nothing does.
+  test('two fingers zoom and pan the board; one finger scrolls the page, else pans', async ({
+    page,
+  }) => {
+    const fixedApp = readFileSync(new URL('./fixtures/fixed-app.html', import.meta.url), 'utf8');
+    await page.getByTestId('insert-menu').click();
+    await page.getByTestId('insert-web-page').click();
+    // A panel with plenty to scroll.
+    const block = '<div class="block"></div>';
+    await page.locator('textarea').fill(fixedApp.replace(block, block.repeat(20)));
+    await page.keyboard.press('Escape');
+    await switchView(page, 'web');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('web-page')).toHaveAttribute('data-usable', 'true');
+
+    const cdp = await page.context().newCDPSession(page);
+    type Point = { x: number; y: number };
+    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: Point[]) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map((point, id) => ({ x: point.x, y: point.y, id })),
+      });
+    /** Fingers from `from` to `to`, in steps, as a person's would move. */
+    async function slide(from: Point[], to: Point[], steps = 12) {
+      await touch('touchStart', from);
+      for (let step = 1; step <= steps; step += 1) {
+        const at = from.map((point, i) => ({
+          x: point.x + ((to[i]!.x - point.x) * step) / steps,
+          y: point.y + ((to[i]!.y - point.y) * step) / steps,
+        }));
+        await touch('touchMove', at);
+        await page.waitForTimeout(16);
+      }
+      await touch('touchEnd', []);
+      await page.waitForTimeout(100);
+    }
+
+    const frame = page.getByTestId('web-page');
+    const at = async () => (await frame.boundingBox())!;
+    const zoom = () => page.getByTestId('zoom-readout').innerText();
+    const scrolled = () =>
+      lesson(page)
+        .locator('#main')
+        .evaluate((node) => node.scrollTop);
+    const start = await at();
+    const stage = (await page.getByTestId('stage').boundingBox())!;
+    const centre = {
+      x: Math.max(start.x, stage.x) + Math.min(start.width, stage.width) / 3,
+      y: Math.max(start.y, stage.y) + Math.min(start.height, stage.height) / 2,
+    };
+
+    // One finger up the page: its panel scrolls, the board stays.
+    await slide([centre], [{ x: centre.x, y: centre.y - 150 }]);
+    await expect.poll(scrolled).toBeGreaterThan(50);
+    expect(Math.round((await at()).y)).toBe(Math.round(start.y));
+
+    // One finger across: nothing scrolls that way, so the board moves with the finger.
+    await slide([centre], [{ x: centre.x + 160, y: centre.y }]);
+    await expect.poll(async () => (await at()).x - start.x).toBeGreaterThan(120);
+
+    // Two fingers apart: the board zooms in.
+    const before = await zoom();
+    const moved = await at();
+    const mid = {
+      x: Math.max(moved.x, stage.x) + 200,
+      y: Math.max(moved.y, stage.y) + 200,
+    };
+    await slide(
+      [
+        { x: mid.x - 40, y: mid.y },
+        { x: mid.x + 40, y: mid.y },
+      ],
+      [
+        { x: mid.x - 120, y: mid.y },
+        { x: mid.x + 120, y: mid.y },
+      ],
+    );
+    await expect.poll(async () => parseInt(await zoom(), 10)).toBeGreaterThan(parseInt(before, 10));
+  });
+});
+
 test('the board’s shortcuts work while a page has the keyboard, but not while typing in it', async ({
   page,
 }) => {

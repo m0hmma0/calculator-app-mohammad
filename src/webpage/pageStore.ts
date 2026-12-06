@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { PageScroll } from '@shared/collab';
 
 /**
  * What this screen is doing with the board's web pages; none of it is shared.
@@ -10,13 +11,38 @@ interface PagesStore {
   forcedViewer: string | null;
   /** Bumped to start a page over on this screen. */
   restarts: Record<string, number>;
+  /** Where this person last scrolled each page, by `<page>|<box>`: sent in presence. */
+  views: Record<string, PageScroll>;
 }
 
 export const usePages = create<PagesStore>(() => ({
   watching: {},
   forcedViewer: null,
   restarts: {},
+  views: {},
 }));
+
+/** Scrolls kept for presence, at most; the oldest go first. */
+const MAX_VIEWS = 12;
+
+export const viewKey = (pageId: string, path: number[] | null) =>
+  `${pageId}|${path ? path.join('.') : ''}`;
+
+/** This person scrolled a page: noted for whoever follows them. */
+export function noteView(pageId: string, scroll: PageScroll): void {
+  const key = viewKey(pageId, scroll.path);
+  const views = { ...usePages.getState().views };
+  delete views[key];
+  views[key] = {
+    path: scroll.path,
+    top: Math.round(scroll.top),
+    left: Math.round(scroll.left),
+    anchor: scroll.anchor ?? null,
+  };
+  const keys = Object.keys(views);
+  for (const old of keys.slice(0, Math.max(0, keys.length - MAX_VIEWS))) delete views[old];
+  usePages.setState({ views });
+}
 
 export function watchPage(pageId: string, person: string | null): void {
   const watching = { ...usePages.getState().watching };

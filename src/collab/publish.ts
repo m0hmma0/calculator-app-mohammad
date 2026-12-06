@@ -3,6 +3,7 @@ import { useWatching } from '@/workshop/watching';
 import { fitToRect, viewportsEqual, type Viewport } from '@/canvas/viewport';
 import { laserSnapshot, onLaserChange } from '@/laser/laserTrail';
 import { useBoardStore } from '@/state/boardStore';
+import { usePages } from '@/webpage/pageStore';
 import type { RoomConnection } from './connection';
 import { PRESENT_PADDING } from '@/workshop/presentation';
 import { presenter, usePresence } from './presence';
@@ -46,6 +47,8 @@ function currentPresence(): PresenceState {
     present: presence.present,
     following: leaderSession(),
     page: board.page,
+    pages:
+      Object.keys(usePages.getState().views).length > 0 ? usePages.getState().views : undefined,
   };
 }
 
@@ -107,6 +110,9 @@ export function startPresence(room: RoomConnection): PresenceHandle {
     }
   });
   const stopLaser = onLaserChange(schedule);
+  const stopPages = usePages.subscribe((state, previous) => {
+    if (state.views !== previous.views) schedule();
+  });
   const stopFollowing = startFollowing();
 
   return {
@@ -116,6 +122,7 @@ export function startPresence(room: RoomConnection): PresenceHandle {
       stopBoard();
       stopPresence();
       stopLaser();
+      stopPages();
       stopFollowing();
     },
   };

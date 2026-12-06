@@ -831,4 +831,86 @@ test.describe('web pages with a class', () => {
       await studentContext.close();
     }
   });
+
+  // 6 December: a student "On me" saw the teacher's laser drift off the words on a page
+  // the teacher had scrolled, more the further down — their copy stayed where it was,
+  // and a phone lays the same page out taller.
+  test('a student On me sees a page scrolled where the teacher’s is, the same words in the middle', async ({
+    browser,
+  }) => {
+    test.slow();
+    // Taller lines on a phone, as different fonts would make them.
+    const longPage = `<!doctype html><html><head><style>
+      body { margin: 0; font: 16px sans-serif; }
+      p { margin: 0; line-height: var(--lh, 24px); }
+    </style><script>
+      if (/Mobile/.test(navigator.userAgent)) document.documentElement.style.setProperty('--lh', '37px');
+    </script></head><body>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i + 1}</p>`).join('')}</body></html>`;
+    const teacherAccount = newAccount('scroller');
+    const studentAccount = newAccount('scrolled');
+    const teacherContext = await browser.newContext();
+    const studentContext = await browser.newContext({
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
+    });
+    try {
+      const teacher = await teacherContext.newPage();
+      const student = await studentContext.newPage();
+      await signIn(teacher, teacherAccount);
+      const boardId = await createBoard(teacher);
+      const shared = await fetch(`${API}/api/shares/board/${boardId}/people`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${await tokenFor(teacherAccount)}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ email: `${studentAccount.uid}@example.test`, role: 'answer' }),
+      });
+      expect(shared.ok).toBe(true);
+      await teacher.getByTestId('insert-menu').click();
+      await teacher.getByTestId('insert-import').click();
+      await teacher.getByTestId('import-file').setInputFiles({
+        name: 'long.html',
+        mimeType: 'text/html',
+        buffer: Buffer.from(longPage),
+      });
+      await expect(frameOf(teacher).locator('p').first()).toHaveText('Line 1');
+
+      await signIn(student, studentAccount);
+      await student.goto(`/b/${boardId}`);
+      await expect(frameOf(student).locator('p').first()).toHaveText('Line 1');
+      await teacher.getByTestId('spotlight').click();
+      await expect(student.getByTestId('peer-avatar').first()).toBeVisible();
+
+      // What sits in the middle of each copy of the page.
+      const middle = (page: Page) =>
+        frameOf(page)
+          .locator('body')
+          .evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.textContent);
+      const scrolled = (page: Page) =>
+        frameOf(page)
+          .locator('body')
+          .evaluate(() => document.scrollingElement!.scrollTop);
+
+      // The teacher scrolls well down their page, with the wheel over it.
+      const box = (await teacher.getByTestId('web-page').boundingBox())!;
+      await teacher.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height, 400) / 2);
+      for (let turn = 0; turn < 6; turn += 1) await teacher.mouse.wheel(0, 500);
+      await expect.poll(() => scrolled(teacher)).toBeGreaterThan(1500);
+      const wanted = await middle(teacher);
+      expect(wanted).toMatch(/^Line \d+$/);
+      // The student's page follows, to the same words, though its lines are taller.
+      await expect.poll(() => middle(student), { timeout: 10_000 }).toBe(wanted);
+      expect(await scrolled(student)).toBeGreaterThan((await scrolled(teacher)) * 1.3);
+
+      // Back up a little: the student's page comes too.
+      await teacher.mouse.wheel(0, -700);
+      await expect.poll(() => middle(teacher)).not.toBe(wanted);
+      const after = await middle(teacher);
+      await expect.poll(() => middle(student), { timeout: 10_000 }).toBe(after);
+    } finally {
+      await teacherContext.close();
+      await studentContext.close();
+    }
+  });
 });

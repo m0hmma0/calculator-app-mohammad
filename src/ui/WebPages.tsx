@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Viewport } from '@/canvas/viewport';
 import { boardToScreen } from '@/canvas/viewport';
 import { usePresence } from '@/collab/presence';
+import { leaderSession } from '@/collab/publish';
+import type { PageScroll } from '@shared/collab';
 import type { BoardElement } from '@/model/element';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { boardDoc, currentBoardId, effectiveTool, useBoardStore } from '@/state/boardStore';
@@ -15,7 +17,14 @@ import {
   peopleOf,
   type PageEvent,
 } from '@/webpage/logs';
-import { isHtmlCode, isWebPage, restartPage, usePages, watchPage } from '@/webpage/pageStore';
+import {
+  isHtmlCode,
+  isWebPage,
+  noteView,
+  restartPage,
+  usePages,
+  watchPage,
+} from '@/webpage/pageStore';
 import { hashOf, pageSource } from '@/webpage/shim';
 import styles from './WebPages.module.css';
 
@@ -211,6 +220,8 @@ function PageFrame({
     const board = boardDoc();
     let sent = 0;
     let ready = false;
+    // Where on the stage a touch gesture over the page is centred, while one goes on.
+    let gestureAt: { x: number; y: number } | null = null;
     const post = (message: unknown) => frameRef.current?.contentWindow?.postMessage(message, '*');
 
     const sendNew = (catchUp: boolean) => {
@@ -229,12 +240,17 @@ function PageFrame({
       if (data?.sabboura === 'ready') {
         ready = true;
         sendNew(true);
+        // Following someone: their view of the page once the page has caught up.
+        setTimeout(() => followView(true), 400);
       } else if (data?.sabboura === 'event' && own && data.event) {
         appendMine(board, element.id, [data.event]);
+        if (data.event.t === 'scroll') noteView(element.id, data.event as unknown as PageScroll);
       } else if (data?.sabboura === 'key') {
         handOnKey(data as unknown as KeyMessage);
       } else if (data?.sabboura === 'wheel' && frameRef.current) {
         handOnWheel(frameRef.current, data as unknown as WheelMessage);
+      } else if (data?.sabboura === 'gesture' && frameRef.current) {
+        gestureAt = handOnGesture(frameRef.current, data as unknown as GestureMessage, gestureAt);
       }
     };
     window.addEventListener('message', onMessage);
@@ -250,9 +266,38 @@ function PageFrame({
       sendNew(false);
     };
     logs.observeDeep(onChange);
+
+    // Following someone (On me, presenting, or by choice), this copy of the page scrolls
+    // where theirs is, so their laser over it points at the same words here.
+    const applied = new Map<string, string>();
+    let lastLeader: string | null = null;
+    const followView = (again = false) => {
+      if (!ready) return;
+      const presence = usePresence.getState();
+      const leader = leaderSession(presence);
+      if (leader !== lastLeader) {
+        applied.clear();
+        lastLeader = leader;
+      }
+      const views = leader ? presence.peers[leader]?.state?.pages : undefined;
+      if (!views) return;
+      const prefix = `${element.id}|`;
+      for (const [key, view] of Object.entries(views)) {
+        if (!key.startsWith(prefix)) continue;
+        const tag = JSON.stringify(view);
+        if (!again && applied.get(key) === tag) continue;
+        applied.set(key, tag);
+        post({ sabboura: 'view', event: view });
+      }
+    };
+    const stopFollow = usePresence.subscribe((state, previous) => {
+      if (state.peers !== previous.peers || state.following !== previous.following) followView();
+    });
+
     return () => {
       window.removeEventListener('message', onMessage);
       logs.unobserveDeep(onChange);
+      stopFollow();
     };
   }, [element.id, viewing, own]);
 
@@ -334,6 +379,48 @@ function handOnWheel(frame: HTMLIFrameElement, message: WheelMessage) {
       cancelable: true,
     }),
   );
+}
+
+interface GestureMessage {
+  phase: 'start' | 'move' | 'end';
+  /** The fingers' middle at the start, in the page's own pixels. */
+  x: number;
+  y: number;
+  /** How far the fingers' middle moved, in screen pixels. */
+  dx: number;
+  dy: number;
+  /** How much further apart two fingers are than last time. */
+  scale: number;
+}
+
+/**
+ * A touch gesture the page passed on (6 December): the board pans and zooms under the
+ * fingers, as it does anywhere else. The fingers' middle is taken on the stage once, at
+ * the start, then moved by the screen distances the page reports — the page moves with
+ * the board, so its own coordinates would chase themselves.
+ */
+function handOnGesture(
+  frame: HTMLIFrameElement,
+  message: GestureMessage,
+  at: { x: number; y: number } | null,
+): { x: number; y: number } | null {
+  const stage = frame.closest<HTMLElement>('[data-testid="stage"]');
+  if (!stage) return null;
+  if (message.phase === 'end') return null;
+  const store = useBoardStore.getState();
+  if (message.phase === 'start' || !at) {
+    const box = frame.getBoundingClientRect();
+    const scale = box.width / Math.max(1, frame.offsetWidth);
+    const stageBox = stage.getBoundingClientRect();
+    return {
+      x: box.left + message.x * scale - stageBox.left,
+      y: box.top + message.y * scale - stageBox.top,
+    };
+  }
+  const next = { x: at.x + message.dx, y: at.y + message.dy };
+  if (message.dx || message.dy) store.panBy(message.dx, message.dy);
+  if (message.scale > 0 && message.scale !== 1) store.zoomByAt(next, message.scale);
+  return next;
 }
 
 /** A page's controls, above its top-left corner. */

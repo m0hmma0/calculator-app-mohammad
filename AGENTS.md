@@ -524,6 +524,24 @@ close 4429, the page waits 15 s) and `FrameAssembler(64)`. Tokens must have
 `email_verified`. `public/_headers` sets framing, nosniff and referrer headers on the
 static pages. Tests: `hardening.spec.ts` (workspace project).
 
+Web pages, followed and touched (6 December, reported by the user): a student "On me"
+saw the teacher's laser drift off a page's words, more the further the teacher had
+scrolled — their copy kept its own scroll, and a phone lays the same page out taller.
+Now a scroll is noted with an `anchor` (the thing in the middle of the view, by path,
+and how far down it the middle falls; `anchorOf`/`placeScroll` in shim.ts), always
+including where it ends (it used to be sampled every 150 ms and could miss the end);
+replays put the anchor back in the middle, so logs, leading and the audience window
+match across layouts too. The presenter's latest scrolls go in presence (`pages`,
+`noteView` in pageStore.ts, `PageScroll` in shared/collab.ts), and a follower's frame
+posts each new one into its page (`followView` in WebPages.tsx, message `view`).
+Touch: a sandboxed page takes every touch over it, so the shim passes two-finger
+gestures, and one-finger drags where nothing under the finger can scroll that way, to
+the board as `gesture` messages (screen-pixel deltas from `screenX/Y`, since the page
+moves with the board); `handOnGesture` pans and zooms. A page that handles the drag
+itself (`preventDefault`, or a `touch-action` other than auto/manipulation) keeps it.
+Tests: workshop.spec "a student On me sees a page scrolled…" (a phone user agent gets
+taller lines) and webpages.spec "touch over a page" (CDP touch events).
+
 Images are stored once each under their SHA-256 (`shared/files.ts`); `GET /api/files/:hash`
 is public because the hash is the capability. Unused images are swept only when a
 trash is emptied, so undo still works until then.

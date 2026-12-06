@@ -149,6 +149,89 @@ const SHIM = String.raw`
       mode: e.deltaMode, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey }, '*');
   }, { passive: false, capture: true });
 
+  // Touch (6 December): two fingers always pan and zoom the board, as they do anywhere
+  // else on it; one finger scrolls the page while it can scroll that way, and moves the
+  // board where nothing under it scrolls. A page that takes the drag itself (it stops
+  // the browser's own handling, or says touch-action: none) keeps it.
+  var touch = null;
+  function fingers(e) {
+    var list = [];
+    for (var i = 0; i < e.touches.length; i++) {
+      var t = e.touches[i];
+      list.push({ x: t.clientX, y: t.clientY, sx: t.screenX, sy: t.screenY });
+    }
+    return list;
+  }
+  function middle(list) {
+    var m = { x: 0, y: 0, sx: 0, sy: 0 };
+    list.forEach(function (p) { m.x += p.x; m.y += p.y; m.sx += p.sx; m.sy += p.sy; });
+    var n = Math.max(1, list.length);
+    return { x: m.x / n, y: m.y / n, sx: m.sx / n, sy: m.sy / n };
+  }
+  function spread(list) {
+    if (list.length < 2) return 0;
+    return Math.hypot(list[0].sx - list[1].sx, list[0].sy - list[1].sy);
+  }
+  function keepsTouch(node) {
+    for (; node && node.nodeType === 1; node = node.parentElement) {
+      var action = getComputedStyle(node).touchAction;
+      if (action && action !== 'auto' && action !== 'manipulation') return true;
+    }
+    return false;
+  }
+  function gesture(phase, m, dx, dy, scale) {
+    parent.postMessage({ sabboura: 'gesture', phase: phase, x: m.x, y: m.y, dx: dx, dy: dy,
+      scale: scale }, '*');
+  }
+  window.addEventListener('touchstart', function (e) {
+    if (!e.isTrusted) return;
+    var list = fingers(e);
+    var m = middle(list);
+    if (list.length >= 2) {
+      e.preventDefault();
+      touch = { mode: 'board', last: m, spread: spread(list) };
+      gesture('start', m, 0, 0, 1);
+    } else if (list.length === 1 && !touch) {
+      touch = { mode: 'undecided', start: m, last: m, target: elementOf(e.target) };
+    }
+  }, { passive: false, capture: true });
+  window.addEventListener('touchmove', function (e) {
+    if (!e.isTrusted || !touch || touch.mode === 'page') return;
+    var list = fingers(e);
+    var m = middle(list);
+    if (touch.mode === 'undecided') {
+      var dx = m.sx - touch.start.sx, dy = m.sy - touch.start.sy;
+      if (Math.abs(dx) + Math.abs(dy) < 8) return;
+      if (e.defaultPrevented || keepsTouch(touch.target) || canScroll(touch.target, -dx, -dy)) {
+        touch.mode = 'page';
+        return;
+      }
+      touch.mode = 'board';
+      gesture('start', touch.start, 0, 0, 1);
+      touch.last = touch.start;
+    }
+    if (e.cancelable) e.preventDefault();
+    var next = list.length >= 2 ? spread(list) : 0;
+    var scale = next > 0 && touch.spread > 0 ? next / touch.spread : 1;
+    gesture('move', m, m.sx - touch.last.sx, m.sy - touch.last.sy, scale);
+    touch.last = m;
+    touch.spread = next;
+  }, { passive: false });
+  function touchEnd(e) {
+    if (!touch) return;
+    if (e.touches.length === 0) {
+      if (touch.mode === 'board') gesture('end', touch.last, 0, 0, 1);
+      touch = null;
+    } else if (touch.mode === 'board') {
+      // A finger lifted: carry on from the ones left, without a jump.
+      var list = fingers(e);
+      touch.last = middle(list);
+      touch.spread = spread(list);
+    }
+  }
+  window.addEventListener('touchend', touchEnd, true);
+  window.addEventListener('touchcancel', touchEnd, true);
+
   // Drags: pointer down, its moves (a few a second), and up — not plain hovering.
   var pressed = false, lastMove = 0;
   ['pointerdown', 'pointermove', 'pointerup'].forEach(function (type) {
@@ -167,18 +250,72 @@ const SHIM = String.raw`
     }, true);
   });
 
-  // Scrolling, a few times a second; a scroll the replay made is not noted again.
-  var placed = new WeakMap(), lastScroll = 0;
+  // Where a scrolling box shows: the thing in the middle of its view, and how far down
+  // that thing the middle falls. Another screen can lay the same page out a little
+  // differently (its fonts, say), so the same pixel count there shows other words, more
+  // so the further down; the same thing in the middle shows the same words.
+  function boxRect(box) {
+    if (box === document.scrollingElement) {
+      return { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    }
+    var r = box.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  function anchorOf(box) {
+    var r = boxRect(box);
+    var x = Math.max(0, Math.min(innerWidth - 1, r.left + r.width / 2));
+    var y = Math.max(0, Math.min(innerHeight - 1, r.top + r.height / 2));
+    var el = document.elementFromPoint(x, y);
+    while (el && el !== document.body && getComputedStyle(el).position === 'fixed') el = el.parentElement;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    if (box !== document.scrollingElement && !box.contains(el)) return null;
+    var path = pathOf(el);
+    var rect = el.getBoundingClientRect();
+    if (!path || rect.height < 1) return null;
+    return { path: path, frac: Math.round(((y - rect.top) / rect.height) * 10000) / 10000 };
+  }
+
+  // Scrolling, a few times a second and always where it ends; a scroll the replay (or
+  // a followed presenter's view) made is not noted again.
+  var placed = new WeakMap(), lastScroll = 0, scrollTimer = null, scrolled = null;
+  function noteScroll() {
+    scrollTimer = null;
+    var target = scrolled;
+    if (!target) return;
+    lastScroll = Date.now();
+    send({ t: 'scroll', path: target === document.scrollingElement ? null : pathOf(target),
+      top: target.scrollTop, left: target.scrollLeft, anchor: anchorOf(target) });
+  }
   window.addEventListener('scroll', function (e) {
     var target = e.target === document ? document.scrollingElement : e.target;
     if (!target) return;
     var at = placed.get(target);
-    if (at && at.top === target.scrollTop && at.left === target.scrollLeft) return;
-    if (Date.now() - lastScroll < 150) return;
-    lastScroll = Date.now();
-    send({ t: 'scroll', path: target === document.scrollingElement ? null : pathOf(target),
-      top: target.scrollTop, left: target.scrollLeft });
+    if (at && Math.abs(at.top - target.scrollTop) < 2 && Math.abs(at.left - target.scrollLeft) < 2) return;
+    placed.delete(target);
+    if (scrolled && scrolled !== target && scrollTimer) { clearTimeout(scrollTimer); noteScroll(); }
+    scrolled = target;
+    if (scrollTimer) clearTimeout(scrollTimer);
+    var wait = Math.max(0, 150 - (Date.now() - lastScroll));
+    scrollTimer = setTimeout(noteScroll, wait === 0 ? 0 : wait);
   }, true);
+
+  function placeScroll(event) {
+    var box = event.path ? nodeAt(event.path) : document.scrollingElement;
+    if (!box) return;
+    var top = event.top;
+    var anchor = event.anchor && event.anchor.path ? nodeAt(event.anchor.path) : null;
+    if (anchor && (box === document.scrollingElement || box.contains(anchor))) {
+      var r = boxRect(box);
+      var rect = anchor.getBoundingClientRect();
+      if (rect.height >= 1) {
+        top = box.scrollTop + (rect.top + event.anchor.frac * rect.height) - (r.top + r.height / 2);
+      }
+    }
+    top = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
+    box.scrollTop = top;
+    box.scrollLeft = event.left;
+    placed.set(box, { top: box.scrollTop, left: box.scrollLeft });
+  }
 
   function apply(event) {
     var node = event.path ? nodeAt(event.path) : null;
@@ -213,14 +350,9 @@ const SHIM = String.raw`
         if (mouse) at.dispatchEvent(new MouseEvent(mouse, common));
         break;
       }
-      case 'scroll': {
-        var box = event.path ? node : document.scrollingElement;
-        if (!box) break;
-        placed.set(box, { top: event.top, left: event.left });
-        box.scrollTop = event.top;
-        box.scrollLeft = event.left;
+      case 'scroll':
+        placeScroll(event);
         break;
-      }
     }
   }
 
@@ -253,6 +385,9 @@ const SHIM = String.raw`
       if (!running) setTimeout(next, message.catchUp ? 60 : 0);
     } else if (message.sabboura === 'live') {
       live = !!message.live;
+    } else if (message.sabboura === 'view' && message.event) {
+      // A followed presenter's view of this page: shown at once, not noted as theirs.
+      try { placeScroll(message.event); } catch (e) {}
     }
   });
 

@@ -182,6 +182,20 @@ export interface PresenceState {
   present?: { frame: string } | null;
   /** The session whose view this browser is following — chosen, or a presenter's. */
   following?: string | null;
+  /**
+   * Where this person's web pages are scrolled, by `<page id>|<box>` (box: "" for the
+   * page itself, else the path of a scrolling part of it). Whoever follows them scrolls
+   * their copy to match, so a laser over a page points at the same words (6 December).
+   */
+  pages?: Record<string, PageScroll>;
+}
+
+/** A web page's scroll: pixels, and the thing in the middle of the view (`anchor`). */
+export interface PageScroll {
+  path: number[] | null;
+  top: number;
+  left: number;
+  anchor?: { path: number[]; frac: number } | null;
 }
 
 export interface HistoryCheckpoint {
