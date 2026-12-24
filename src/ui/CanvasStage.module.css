@@ -217,3 +217,10 @@
 :global(html[data-watching]) [data-testid='following-frame'] {
   display: none !important;
 }
+
+/* The audience view in this page (a phone): the slide alone, for its presenter. */
+:global(html[data-audience-here]) [data-watch-hide],
+:global(html[data-audience-here]) .stage > [data-present-hide],
+:global(html[data-audience-here]) .stage > [data-testid='tool-options'] {
+  display: none !important;
+}

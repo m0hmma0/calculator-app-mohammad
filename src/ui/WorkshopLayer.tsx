@@ -3,7 +3,7 @@ import { boardToScreen } from '@/canvas/viewport';
 import { useHistory } from '@/collab/history';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { useBoardStore } from '@/state/boardStore';
-import { openAudienceWindow } from '@/workshop/audience';
+import { openAudience } from '@/workshop/audienceHere';
 import { toggleSlideMedia } from '@/workshop/slideMedia';
 import {
   framesInOrder,
@@ -17,6 +17,7 @@ import { actionFor, isRecordingShortcut } from '@/input/shortcuts';
 import { isTypingTarget, mediaFullScreen } from '@/input/useShortcuts';
 import { rectsIntersect } from '@/geometry';
 import { useFrameOnShow } from '@/workshop/onShow';
+import { AudienceHere } from './AudienceHere';
 import { useSidePane } from './layout';
 import { RemoteControlButton, ShareSlidesButton } from './RemoteControl';
 import styles from './WorkshopLayer.module.css';
@@ -29,7 +30,7 @@ const PRESENTING: Record<string, () => void> = {
   'present.last': () => stepPresentation(Infinity),
   'present.stop': stopPresentation,
   'present.media': () => void toggleSlideMedia(),
-  'present.audience': () => openAudienceWindow(),
+  'present.audience': () => openAudience(),
 };
 
 const formatRemaining = (ms: number) => {
@@ -191,7 +192,7 @@ function usePresentingKeys() {
  * along the bottom of a tall one. `placement` says which this one is.
  */
 export function SlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
-  const presenting = usePresentation((state) => state.presenting);
+  const presenting = usePresentation((state) => state.presenting && !state.here);
   if (!presenting) return null;
   return <ActiveSlideControls placement={placement} />;
 }
@@ -231,9 +232,9 @@ function ActiveSlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
       <button
         type="button"
         className={styles.action}
-        title="Open or focus the window that shows only the slides"
+        title="Show only the slides: in a window of their own, or on a phone, filling the screen"
         data-testid="present-audience"
-        onClick={() => setBlocked(!openAudienceWindow())}
+        onClick={() => setBlocked(!openAudience())}
       >
         Audience
       </button>
@@ -250,7 +251,7 @@ function ActiveSlideControls({ placement }: { placement: 'pane' | 'bottom' }) {
  * Previous and next, centred vertically in the part of the stage showing the slide.
  */
 function SlideArrows() {
-  const presenting = usePresentation((state) => state.presenting);
+  const presenting = usePresentation((state) => state.presenting && !state.here);
   const frame = usePresentation((state) => state.frame);
   const notesInset = usePresentation((state) => state.notesInset);
   const notesSide = usePresentation((state) => state.notesSide);
@@ -307,6 +308,7 @@ export function WorkshopLayer() {
       <TimerWidget />
       <SlideControls placement="bottom" />
       <SlideArrows />
+      <AudienceHere />
     </div>
   );
 }

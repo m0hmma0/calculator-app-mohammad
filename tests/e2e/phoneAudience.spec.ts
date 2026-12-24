@@ -1,0 +1,185 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Asked for on 24 December: on a phone, Audience fills the same page (a new tab would
+ * stop the camera), Back returns to presenter view, and the remote control works the
+ * phone's camera and the rest. The signed-out board, so the remote is another tab.
+ */
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+test.use({
+  // As in recording.spec: the headless shell has no camera.
+  ...(executablePath ? {} : { channel: 'chromium' }),
+  permissions: ['camera', 'microphone'],
+  launchOptions: {
+    ...(executablePath ? { executablePath } : {}),
+    args: ['--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+  },
+});
+
+async function drag(page: Page, key: string, from: [number, number], to: [number, number]) {
+  await page.keyboard.press(key);
+  await page.mouse.move(from[0], from[1]);
+  await page.mouse.down();
+  await page.mouse.move(to[0], to[1], { steps: 5 });
+  await page.mouse.up();
+}
+
+/** Two slides, presenting the first. */
+async function present(page: Page) {
+  await page.goto('/');
+  await expect(page.getByTestId('board-canvas')).toBeVisible();
+  await drag(page, 'KeyF', [60, 300], [340, 440]);
+  await drag(page, 'KeyF', [60, 480], [340, 620]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+  await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+}
+
+async function openRemote(page: Page) {
+  await page.getByTestId('remote-open').click();
+  const link = await page.getByTestId('remote-link').inputValue();
+  await page.getByTestId('remote-done').click();
+  const remote = await page.context().newPage();
+  await remote.goto(link);
+  await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 1 of 2/);
+  return remote;
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('Audience fills this page with the slide and the camera, and Back returns', async ({
+    page,
+  }) => {
+    await present(page);
+    await page.getByTestId('presenter-show-record').click();
+    await page.getByTestId('record-camera').click();
+    await expect(page.getByTestId('presenter-camera')).toBeVisible();
+    const address = page.url();
+
+    await page.getByTestId('present-audience').click();
+    // No tab of its own; nothing left but the slide and the camera, still playing.
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+    await expect(page.getByTestId('controls')).toBeHidden();
+    await expect(page.getByTestId('presentation-bar')).toHaveCount(0);
+    await expect(page.getByTestId('slide-next-big')).toHaveCount(0);
+    const camera = page.getByTestId('presenter-camera');
+    await expect(camera).toBeVisible();
+    await expect(page.getByTestId('presenter-camera-size')).toBeHidden();
+    await expect
+      .poll(() =>
+        camera
+          .locator('video')
+          .evaluate((video: HTMLVideoElement) => video.videoWidth > 0 && !video.paused),
+      )
+      .toBe(true);
+    // The slide goes edge to edge: the camera is a fifth of the whole screen's width.
+    await expect.poll(async () => (await camera.boundingBox())!.width / 390).toBeGreaterThan(0.19);
+
+    await page.evaluate(() => history.back());
+    await expect(page.getByTestId('presenter-notes')).toBeVisible();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+    await expect(camera).toBeVisible();
+    expect(page.url()).toBe(address);
+  });
+
+  test('leaving full screen (Android’s Back) returns too, but another app does not', async ({
+    page,
+  }) => {
+    await present(page);
+    await page.getByTestId('present-audience').click();
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+
+    // The phone goes to another app: full screen is lost, the page hidden, then back.
+    await page.evaluate(async () => {
+      const as = (value: string) => {
+        Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      await document.exitFullscreen();
+      as('hidden');
+      await new Promise((done) => setTimeout(done, 100));
+      as('visible');
+    });
+    await expect(page.getByTestId('audience-here-tap')).toBeVisible();
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+
+    // A tap fills the screen again; leaving it on this page is the way back.
+    await page.touchscreen.tap(200, 700);
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+    await expect(page.getByTestId('audience-here-tap')).toHaveCount(0);
+    await page.waitForTimeout(1600);
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(page.getByTestId('presenter-notes')).toBeVisible();
+    // Its step is off the history, so Audience opens and closes again as at first.
+    await page.getByTestId('present-audience').click();
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await page.evaluate(() => history.back());
+    await expect(page.getByTestId('presenter-notes')).toBeVisible();
+  });
+
+  test('the remote opens the audience view, and works the camera in it', async ({ page }) => {
+    await present(page);
+    const remote = await openRemote(page);
+    await remote.getByTestId('remote-audience').click();
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await expect(remote.getByTestId('remote-audience')).toHaveAttribute('aria-checked', 'true');
+
+    // The camera, from there: on, moved, sized, shaped. No picture of it on the remote.
+    await expect(remote.getByTestId('remote-camera')).toHaveCount(0);
+    await remote.getByTestId('remote-show-record').click();
+    await expect(remote.getByTestId('remote-record-hint')).toContainText('screen recorder');
+    await remote.getByTestId('remote-record-camera').click();
+    const camera = page.getByTestId('presenter-camera');
+    await expect(camera).toBeVisible();
+    const outline = remote.getByTestId('remote-camera');
+    await expect(outline).toBeVisible();
+    await expect(remote.locator('video')).toHaveCount(0);
+
+    const before = (await camera.boundingBox())!;
+    const box = (await outline.boundingBox())!;
+    const slide = (await remote.getByTestId('remote-current').boundingBox())!;
+    await remote.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await remote.mouse.down();
+    await remote.mouse.move(slide.x + 5, slide.y + 5, { steps: 8 });
+    await remote.mouse.up();
+    await expect.poll(async () => (await camera.boundingBox())!.x).toBeLessThan(before.x - 100);
+    // That drag moved the camera, not the slides.
+    await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 1 of 2/);
+
+    const handle = (await remote.getByTestId('remote-camera-size').boundingBox())!;
+    await remote.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await remote.mouse.down();
+    await remote.mouse.move(handle.x + 80, handle.y + 40, { steps: 8 });
+    await remote.mouse.up();
+    await expect
+      .poll(async () => (await camera.boundingBox())!.width)
+      .toBeGreaterThan(before.width * 1.3);
+    await remote.getByTestId('remote-camera-shape-wide').click();
+    await expect
+      .poll(async () => {
+        const now = (await camera.boundingBox())!;
+        return now.height / now.width;
+      })
+      .toBeCloseTo(9 / 16, 1);
+
+    // The slides still move from there with the audience view open, and it closes.
+    await remote.getByTestId('remote-next-button').click();
+    await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 2 of 2/);
+    await remote.getByTestId('remote-audience').click();
+    await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 2');
+    await remote.getByTestId('remote-record-camera').click();
+    await expect(camera).toHaveCount(0);
+  });
+});
+
+test('on a computer Audience is still a window of its own', async ({ page }) => {
+  await present(page);
+  const opened = page.waitForEvent('popup');
+  await page.getByTestId('present-audience').click();
+  const audience = await opened;
+  await expect(audience.getByTestId('audience')).toBeVisible();
+  await expect(page.getByTestId('presenter-notes')).toBeVisible();
+});

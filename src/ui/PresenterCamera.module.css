@@ -29,3 +29,13 @@
   border: 2px solid #fff;
   cursor: nwse-resize;
 }
+
+/* The audience view in this page: the camera as the audience sees it, not to drag. */
+.camera[data-here] {
+  outline: none;
+  pointer-events: none;
+}
+
+.camera[data-here] .handle {
+  display: none;
+}

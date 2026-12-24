@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { RoomConnection } from '@/collab/connection';
 import { REMOTE_ORIGIN } from '@/doc/board';
@@ -7,6 +7,9 @@ import { useNotesScroll } from '@/workshop/notesScroll';
 import { framesInOrder } from '@/workshop/presentation';
 import { remoteChannelName, type FromRemote, type ToRemote } from '@/workshop/remote';
 import type { RemoteAction, RemoteState } from '@shared/collab';
+import type { RemoteCommand } from '@shared/remote';
+import { EndButton, PartToggles, RemoteExtras, useParts } from '@/ui/RemotePanel';
+import { RemoteSlide, type RemoteMode } from '@/ui/RemoteSlide';
 import { SlidePicture } from '@/ui/SlidePicture';
 import styles from './RemoteView.module.css';
 
@@ -24,13 +27,18 @@ const clock = (ms: number) => {
  * The remote control (Phase 17c): presenter view on another phone or tab, opened by
  * the presenter's link. It shows the slide on show, the next one, the slide's notes
  * and a clock, and its buttons (or a swipe across the slide) move the presentation.
+ * Since 24 December it has presenter view's other controls too, which work the
+ * presenter's device: camera, recording, stamps, celebrations, laser, Audience, End.
  * It reads the board — from the room on a board with one, or from the presenter's
- * tab on the signed-out board — and changes nothing on it.
+ * tab on the signed-out board — and changes nothing on it itself.
  */
 export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId: string | null }) {
   const [status, setStatus] = useState<Status>('connecting');
   const [state, setState] = useState<RemoteState>({ frame: null, since: null });
   const send = useRef<(action: RemoteAction) => void>(() => {});
+  const order = useRef<(command: RemoteCommand) => void>(() => {});
+  const [mode, setMode] = useState<RemoteMode>({ kind: 'swipe' });
+  const [parts, setPart] = useParts();
   const elements = useBoardStore((store) => store.elements);
   const [now, setNow] = useState(() => Date.now());
 
@@ -69,6 +77,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
       );
       room.start();
       send.current = (action) => room.send({ t: 'remote', action });
+      order.current = (command) => room.send({ t: 'remote-do', command });
       return () => room.stop();
     }
 
@@ -89,6 +98,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
       setStatus((current) => (current === 'connecting' ? 'waiting' : current));
     }, 1500);
     send.current = (action) => say({ t: 'remote', action });
+    order.current = (command) => say({ t: 'do', command });
     return () => {
       clearTimeout(timer);
       channel.close();
@@ -105,9 +115,8 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
   const frame = index === -1 ? null : frames[index]!;
   const next = index === -1 ? null : (frames[index + 1] ?? null);
   const press = (action: RemoteAction) => send.current(action);
-
-  // A swipe across the slide moves it on or back, as on the presenter's own screen.
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const command = useCallback((next: RemoteCommand) => order.current(next), []);
+  const panel = state.panel ?? null;
 
   if (status !== 'live' || !frame) {
     return (
@@ -135,49 +144,62 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         <span className={styles.clock} data-testid="remote-clock">
           {state.since ? clock(now - state.since) : ''}
         </span>
+        {panel ? (
+          <>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={panel.audience}
+              className={styles.pill}
+              data-testid="remote-audience"
+              onClick={() => command({ do: 'audience', on: !panel.audience })}
+            >
+              Audience
+            </button>
+            <EndButton onEnd={() => command({ do: 'end' })} />
+          </>
+        ) : null}
       </header>
 
       <section className={styles.stage}>
-        <div
-          className={styles.current}
-          onPointerDown={(event) => {
-            swipe.current = { x: event.clientX, y: event.clientY };
-          }}
-          onPointerUp={(event) => {
-            const start = swipe.current;
-            swipe.current = null;
-            if (!start) return;
-            const dx = event.clientX - start.x;
-            const dy = event.clientY - start.y;
-            if (Math.abs(dx) >= 50 && Math.abs(dx) >= Math.abs(dy) * 1.5) {
-              press(dx < 0 ? 'next' : 'previous');
-            }
-          }}
-        >
-          <SlidePicture
-            frame={frame}
-            elements={elements}
-            className={styles.picture}
-            label="The slide on show"
-            testId="remote-current"
-          />
-        </div>
+        <RemoteSlide
+          frame={frame}
+          elements={elements}
+          panel={panel}
+          mode={mode}
+          onSwipe={press}
+          onCommand={command}
+        />
         <aside className={styles.side}>
-          <figure className={styles.next}>
-            {next ? (
-              <SlidePicture
-                frame={next}
-                elements={elements}
-                className={styles.picture}
-                label="The next slide"
-                testId="remote-next"
+          {panel ? (
+            <>
+              <PartToggles parts={parts} onChange={setPart} mode={mode} onMode={setMode} />
+              <RemoteExtras
+                parts={parts}
+                panel={panel}
+                mode={mode}
+                onMode={setMode}
+                onCommand={command}
               />
-            ) : (
-              <div className={styles.end}>End of the slides</div>
-            )}
-            <figcaption className={styles.nextLabel}>Next</figcaption>
-          </figure>
-          <RemoteNotes frameId={frame.id} notes={frame.notes ?? ''} />
+            </>
+          ) : null}
+          {parts.next ? (
+            <figure className={styles.next}>
+              {next ? (
+                <SlidePicture
+                  frame={next}
+                  elements={elements}
+                  className={styles.picture}
+                  label="The next slide"
+                  testId="remote-next"
+                />
+              ) : (
+                <div className={styles.end}>End of the slides</div>
+              )}
+              <figcaption className={styles.nextLabel}>Next</figcaption>
+            </figure>
+          ) : null}
+          {parts.notes ? <RemoteNotes frameId={frame.id} notes={frame.notes ?? ''} /> : null}
         </aside>
       </section>
 

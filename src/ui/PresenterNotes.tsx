@@ -16,7 +16,8 @@ import styles from './PresenterNotes.module.css';
 const SAVE_AFTER_MS = 400;
 
 export function PresenterNotes() {
-  const presenting = usePresentation((state) => state.presenting);
+  // The audience view in this page is the slide alone.
+  const presenting = usePresentation((state) => state.presenting && !state.here);
   return presenting ? <Notes /> : null;
 }
 

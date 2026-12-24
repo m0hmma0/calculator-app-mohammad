@@ -78,7 +78,7 @@ export function hintPatch(element: BoardElement, hint: string | null): Partial<B
  * Puts the stamp tool's emoji down, centred on `at`. Nothing is selected afterwards,
  * so stamping again and again leaves no selection boxes in the way.
  */
-export function placeStamp(at: Point) {
+export function placeStamp(at: Point, stamp: string = useBoardStore.getState().stamp) {
   const store = useBoardStore.getState();
   const element = createElement({
     type: 'text',
@@ -86,7 +86,7 @@ export function placeStamp(at: Point) {
     z: keyBetween(store.elements.at(-1)?.z ?? null, null),
     style: { fontSize: 52, align: 'center', textColor: null },
   });
-  element.text = store.stamp;
+  element.text = stamp;
   store.addElement(element);
   store.clearSelection();
 }

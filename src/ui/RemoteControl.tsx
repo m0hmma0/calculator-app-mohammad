@@ -33,8 +33,8 @@ export function RemoteControlButton({ compact = false }: { compact?: boolean }) 
       {open ? (
         <LinkDialog
           title="Remote control"
-          lead="Open this on a phone, or in another tab, to see your notes and the next slide there and move the slides from it."
-          small="Anyone with this link can move the slides and read the notes until you stop presenting; then it stops working."
+          lead="Open this on a phone, or in another tab, to run the presentation from there: the slides, your notes, the camera, the laser, stamps and celebrations."
+          small="Keep this link to yourself: until you stop presenting, anyone with it can move the slides, read the notes, and turn your camera and microphone on or off. Then it stops working."
           url={remote}
           testPrefix="remote"
           onClose={() => setOpen(false)}

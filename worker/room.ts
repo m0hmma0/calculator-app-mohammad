@@ -16,6 +16,7 @@ import {
   type ServerMessage,
 } from '@shared/collab';
 import { isOnlyAnswers } from '@shared/answers';
+import { cleanCommand, cleanPanel } from '@shared/remote';
 import { fileIdsInDoc, searchTextInDoc } from '@shared/files';
 import { atLeast, boardAccess, type Role, type Viewer } from './access';
 import { AuthError, verifyIdToken } from './auth';
@@ -826,6 +827,14 @@ export class BoardRoom extends DurableObject<Env> {
       // A remote control may press its buttons, and nothing else; a slides link, nothing.
       if (remote) {
         if (watchOnly) return;
+        if (parsed.t === 'remote-do') {
+          const command = cleanCommand(parsed.command);
+          if (!command) return;
+          for (const socket of this.presenterSockets()) {
+            this.sendJson(socket, { t: 'remote-do', command });
+          }
+          return;
+        }
         if (parsed.t !== 'remote' || !REMOTE_ACTIONS.includes(parsed.action)) return;
         for (const socket of this.presenterSockets()) {
           this.sendJson(socket, { t: 'remote', action: parsed.action });
@@ -866,7 +875,15 @@ export class BoardRoom extends DurableObject<Env> {
             frame: typeof frameId === 'string' ? frameId.slice(0, 64) : null,
             since: typeof since === 'number' && Number.isFinite(since) ? since : null,
           };
-          for (const socket of this.remotes()) this.sendJson(socket, { t: 'remote-state', state });
+          // The controls go to the remote control; a slides link hears only of the slide.
+          const panel = cleanPanel(parsed.state?.panel);
+          for (const socket of this.remotes()) {
+            const controls = panel && !this.attachment(socket).watchOnly;
+            this.sendJson(socket, {
+              t: 'remote-state',
+              state: controls ? { ...state, panel } : state,
+            });
+          }
           return;
         }
         case 'remote-media': {

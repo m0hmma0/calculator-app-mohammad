@@ -1,11 +1,27 @@
 import * as Y from 'yjs';
 import { create } from 'zustand';
 import type { RoomConnection } from '@/collab/connection';
-import { boardDoc, currentBoardId } from '@/state/boardStore';
+import { boardDoc, currentBoardId, useBoardStore } from '@/state/boardStore';
+import { celebrate, EFFECTS } from '@/fun/effects';
+import { placeStamp } from '@/input/insertions';
+import { addLaserPoint, startLaserMark } from '@/laser/laserTrail';
+import { STAMPS } from '@/model/stamps';
+import { setCameraLayout, setCameraOn, setMicOn, useCamera } from '@/recording/camera';
+import {
+  canRecordHere,
+  pauseRecording,
+  recordedMs,
+  resumeRecording,
+  setResolution,
+  stopRecording,
+  useRecorder,
+} from '@/recording/recorder';
 import type { RemoteAction, RemoteState, ServerMessage } from '@shared/collab';
 import { REMOTE_ACTIONS } from '@shared/collab';
+import { cleanCommand, type RemoteCommand, type RemotePanel } from '@shared/remote';
 import type { SentTrail } from './audience';
-import { stepPresentation, usePresentation } from './presentation';
+import { closeAudience, isTouchDevice, openAudience } from './audienceHere';
+import { stepPresentation, stopPresentation, usePresentation } from './presentation';
 import { playingMedia, watchLaser, watchMedia, type MediaState } from './showFeed';
 
 /**
@@ -22,7 +38,8 @@ import { playingMedia, watchLaser, watchMedia, type MediaState } from './showFee
  */
 
 /** Messages on the signed-out board's channel, from the remote to the presenter. */
-export type FromRemote = { t: 'hello' } | { t: 'remote'; action: RemoteAction };
+export type FromRemote =
+  { t: 'hello' } | { t: 'remote'; action: RemoteAction } | { t: 'do'; command: RemoteCommand };
 /** And from the presenter to the remote. */
 export type ToRemote =
   | { t: 'doc'; update: Uint8Array }
@@ -71,9 +88,133 @@ function linkUrl(kind: 'remote' | 'watch', linkKey: string): string {
   return here.toString();
 }
 
-function state(): RemoteState {
+/** Why the last thing the remote asked for could not be done here. */
+let notice: string | null = null;
+/** Set while a remote is told of changes here. */
+let tellNotice: () => void = () => {};
+
+/** Presenter view's controls as they are here, for the remote to show. */
+function panel(): RemotePanel {
+  const camera = useCamera.getState();
+  const recorder = useRecorder.getState();
+  const { audience, here } = usePresentation.getState();
+  return {
+    // It records its audience window, which a phone does not have.
+    canRecord: canRecordHere() && !isTouchDevice(),
+    audience: audience || here,
+    camera: camera.stream !== null,
+    mic: camera.mic !== null,
+    slideSound: camera.slideSound,
+    layout: camera.layout,
+    resolution: recorder.resolution,
+    recording: recorder.state,
+    recordedMs: recordedMs(recorder),
+    problem: notice ?? camera.problem ?? recorder.error,
+  };
+}
+
+function state(controls = true): RemoteState {
   const { frame, audienceSince, startedAt } = usePresentation.getState();
-  return { frame, since: audienceSince ?? startedAt };
+  const slide = { frame, since: audienceSince ?? startedAt };
+  return controls ? { ...slide, panel: panel() } : slide;
+}
+
+/** Changes of the controls are sent together, at most this often. */
+const PANEL_EVERY_MS = 150;
+
+/**
+ * Tells the remote of every change: a new slide at once, the controls a moment later
+ * and together, since dragging the camera changes them many times a second.
+ */
+function watchState(send: () => void, controls: boolean): () => void {
+  const key = () => JSON.stringify({ ...panel(), recordedMs: 0 });
+  let last = key();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const later = () => {
+    if (!controls || timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      const now = key();
+      if (now === last) return;
+      last = now;
+      send();
+    }, PANEL_EVERY_MS);
+  };
+  if (controls) tellNotice = later;
+  const unsubscribe = [
+    usePresentation.subscribe((now, before) => {
+      if (now.frame !== before.frame || now.audienceSince !== before.audienceSince) send();
+      else if (now.here !== before.here || now.audience !== before.audience) later();
+    }),
+    useCamera.subscribe(later),
+    useRecorder.subscribe(later),
+  ];
+  return () => {
+    if (timer) clearTimeout(timer);
+    for (const stop of unsubscribe) stop();
+  };
+}
+
+function setNotice(words: string | null): void {
+  notice = words;
+  tellNotice();
+}
+
+/** Something other than moving the slides, pressed on the remote. */
+function perform(command: RemoteCommand): void {
+  const { presenting, frame } = usePresentation.getState();
+  if (!presenting) return;
+  const slide = useBoardStore.getState().elements.find((element) => element.id === frame);
+  if (command.do !== 'laser' && command.do !== 'layout') setNotice(null);
+  switch (command.do) {
+    case 'camera':
+      return void setCameraOn(command.on);
+    case 'mic':
+      return void setMicOn(command.on);
+    case 'slideSound':
+      return useCamera.setState({ slideSound: command.on });
+    case 'audience':
+      if (!command.on) return closeAudience();
+      if (!openAudience()) {
+        setNotice(
+          'The browser there blocked the slides window. Press Audience on that computer instead.',
+        );
+      }
+      return;
+    case 'layout':
+      return setCameraLayout(command.layout, slide ? slide.h / slide.w : undefined);
+    case 'resolution':
+      return setResolution(command.value);
+    case 'record':
+      if (command.what === 'pause') return pauseRecording();
+      if (command.what === 'resume') return resumeRecording();
+      return void stopRecording();
+    case 'stamp': {
+      const inside =
+        slide &&
+        command.x >= slide.x &&
+        command.x <= slide.x + slide.w &&
+        command.y >= slide.y &&
+        command.y <= slide.y + slide.h;
+      if (inside && (STAMPS as readonly string[]).includes(command.stamp)) {
+        placeStamp({ x: command.x, y: command.y }, command.stamp);
+      }
+      return;
+    }
+    case 'celebrate': {
+      const effect = EFFECTS.find((each) => each.kind === command.kind);
+      if (effect) celebrate(effect.kind);
+      return;
+    }
+    case 'laser': {
+      if (command.start) startLaserMark();
+      const now = performance.now();
+      for (const point of command.points) addLaserPoint(point, true, now - point.age);
+      return;
+    }
+    case 'end':
+      return stopPresentation();
+  }
 }
 
 function act(action: RemoteAction): void {
@@ -107,17 +248,16 @@ function channelFor(linkKey: string, controls: boolean): () => void {
     const message = event.data;
     if (message?.t === 'hello') {
       post({ t: 'doc', update: Y.encodeStateAsUpdate(doc) });
-      post({ t: 'state', state: state() });
+      post({ t: 'state', state: state(controls) });
       if (!controls) for (const media of playingMedia()) post({ t: 'media', media });
     } else if (controls && message?.t === 'remote' && REMOTE_ACTIONS.includes(message.action)) {
       act(message.action);
+    } else if (controls && message?.t === 'do') {
+      const command = cleanCommand(message.command);
+      if (command) perform(command);
     }
   };
-  const stopState = usePresentation.subscribe((now, before) => {
-    if (now.frame !== before.frame || now.audienceSince !== before.audienceSince) {
-      post({ t: 'state', state: state() });
-    }
-  });
+  const stopState = watchState(() => post({ t: 'state', state: state(controls) }), controls);
   // A slides link plays the presenter's files along, and shows the laser.
   const stopMedia = controls ? () => {} : watchMedia((media) => post({ t: 'media', media }));
   const stopLaser = controls ? () => {} : watchLaser((trails) => post({ t: 'laser', trails }));
@@ -148,13 +288,9 @@ function openLinks(): void {
     connection.send({ t: 'remote-open', key: remoteKey, watch: slidesKey });
     stops.push(watchMedia((media) => connection.send({ t: 'remote-media', media })));
     const sendState = () => connection.send({ t: 'remote-state', state: state() });
-    stops.push(
-      usePresentation.subscribe((now, before) => {
-        if (now.frame !== before.frame || now.audienceSince !== before.audienceSince) sendState();
-      }),
-    );
+    stops.push(watchState(sendState, true));
   } else {
-    stops.push(channelFor(remoteKey, true), channelFor(slidesKey, false));
+    stops.push(channelFor(slidesKey, false), channelFor(remoteKey, true));
   }
 
   useRemote.setState({
@@ -171,6 +307,8 @@ export function closeRemote(): void {
   if (room) room.watched = false;
   for (const stop of stops) stop();
   stops = [];
+  notice = null;
+  tellNotice = () => {};
   key = null;
   watchKey = null;
   useRemote.setState({ url: null, watchUrl: null });
@@ -183,7 +321,10 @@ export function closeRemote(): void {
  */
 export function handleRemoteMessage(message: ServerMessage): void {
   if (!key || !room) return;
-  if (message.t === 'remote') {
+  if (message.t === 'remote-do') {
+    const command = cleanCommand(message.command);
+    if (command) perform(command);
+  } else if (message.t === 'remote') {
     if (message.action === 'hello') {
       room.send({ t: 'remote-state', state: state() });
       // Presence (and so the laser) goes to it even with nobody else on the board, and

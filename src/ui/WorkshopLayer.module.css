@@ -276,3 +276,30 @@
   opacity: 0.25;
   cursor: default;
 }
+
+/* The audience view in this page, before it fills the screen. */
+.fillHint,
+.leaveHere {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(16 18 23 / 0.75);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.leaveHere {
+  left: auto;
+  right: 12px;
+  transform: none;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.6;
+}

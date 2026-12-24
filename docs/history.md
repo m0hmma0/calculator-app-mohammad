@@ -494,3 +494,26 @@ moves with the board); `handOnGesture` pans and zooms. A page that handles the d
 itself (`preventDefault`, or a `touch-action` other than auto/manipulation) keeps it.
 Tests: workshop.spec "a student On me sees a page scrolled…" (a phone user agent gets
 taller lines) and webpages.spec "touch over a page" (CDP touch events).
+
+Audience in the same page on a phone, and the full remote control (24 December, asked
+for: the user records lessons with the phone's own screen recorder). On a touch device
+(`isTouchDevice`: `pointer: coarse`) Audience opens no tab, because the tab left behind
+is hidden and its camera stops. `src/workshop/audienceHere.ts` sets
+`usePresentation.here` and `html[data-audience-here]`: the controls go away, the slide
+is fitted edge to edge (`fittedView`, `slideArea`), and `PresenterCamera` shows with no
+handles and takes no presses. `audience` stays false, so sound plays here. Opening it
+adds one step to the history, so Android's Back returns to presenter view; in full
+screen Back only leaves full screen, so that returns too, unless the page was hidden at
+about the same moment (going to another app leaves full screen as well). A wake lock
+keeps the screen on. Opened from the remote there is no press here, so the first tap
+fills the screen (`AudienceHere.tsx`). Computers keep the audience window.
+The remote (`RemoteView`, `RemoteSlide`, `RemotePanel`) has presenter view's switches
+and works the presenter's device by `remote-do` commands (`shared/remote.ts`:
+`cleanCommand`, read strictly by the room and again by the page, since the link needs no
+sign-in); `remote-state` carries `panel`, what the controls are there, never to a slides
+link. A recording cannot be started from the remote (the browser wants a press on that
+device), only paused and stopped; End takes two presses. Which parts show is the
+remote's own choice (`sabboura:remote-parts`). The camera's picture is not sent: an
+outline stands for it. Cost: about 12 messages a second while a finger drags the camera
+or points the laser, nothing otherwise. Tests: phoneAudience.spec, remote.spec,
+remote.test.

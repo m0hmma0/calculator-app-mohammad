@@ -237,3 +237,100 @@ test('a slides link plays and pauses with the presenter, and shows the laser', a
   await presenterContext.close();
   await screenContext.close();
 });
+
+// Asked for on 24 December: presenter view's other controls, from the remote.
+test('the remote points the laser, stamps, celebrates and ends the presentation', async ({
+  browser,
+}) => {
+  const owner = newAccount('remote-all');
+  const presenterContext = await browser.newContext();
+  const page = await presenterContext.newPage();
+  await signIn(page, owner);
+  const boardId = await createBoard(page);
+  await drag(page, 'KeyF', [80, 140], [620, 440]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+  await page.getByTestId('remote-open').click();
+  const link = await page.getByTestId('remote-link').inputValue();
+  await page.getByTestId('remote-done').click();
+  await page.getByTestId('watch-link-open').click();
+  const watch = await page.getByTestId('watch-link-link').inputValue();
+  await page.getByTestId('watch-link-done').click();
+
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const phone = await phoneContext.newPage();
+  await phone.goto(link);
+  await expect(phone.getByTestId('remote-slide')).toHaveText(/Slide 1 of 1/);
+
+  // The laser: drawn on the phone, it shows on the presenter's board.
+  const laserThere = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-board-over]')!;
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let painted = 0;
+      for (let index = 3; index < data.length; index += 4) if (data[index]! > 40) painted += 1;
+      return painted;
+    });
+  expect(await laserThere()).toBe(0);
+  await phone.getByTestId('remote-laser').tap();
+  const slide = (await phone.getByTestId('remote-current').boundingBox())!;
+  const middle = slide.y + slide.height / 2;
+  await phone.mouse.move(slide.x + 100, middle);
+  await phone.mouse.down();
+  await phone.mouse.move(slide.x + 260, middle + 10, { steps: 12 });
+  await expect.poll(laserThere).toBeGreaterThan(100);
+  await phone.mouse.up();
+  await phone.getByTestId('remote-laser').tap();
+
+  // A stamp, put where the slide is tapped: one new thing on the presenter's board.
+  await phone.getByTestId('remote-show-stamps').tap();
+  await phone.getByTestId('remote-stamp-⭐').tap();
+  await phone.touchscreen.tap(slide.x + slide.width / 2, middle);
+
+  await phone.getByTestId('remote-show-celebrations').tap();
+  await phone.getByTestId('remote-celebrate-confetti').tap();
+  await expect(page.getByTestId('celebration-play').first()).toBeAttached();
+
+  // A slides link may only look: it is not told of the controls, and cannot use them.
+  const watchKey = new URL(watch).hash.match(/watch=([\w-]+)/)![1]!;
+  const heard = await phone.evaluate(
+    ([board, key]) =>
+      new Promise<string>((resolve) => {
+        const ws = new WebSocket(
+          `${location.origin.replace('http', 'ws')}/api/boards/${board}/room`,
+        );
+        const texts: string[] = [];
+        ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: '', remote: key }));
+        ws.onmessage = (event) => {
+          if (typeof event.data !== 'string') return;
+          texts.push(event.data);
+          if (event.data.includes('"ready"')) {
+            ws.send(JSON.stringify({ t: 'remote-do', command: { do: 'end' } }));
+            setTimeout(() => {
+              ws.close();
+              resolve(texts.join('\n'));
+            }, 800);
+          }
+        };
+      }),
+    [boardId, watchKey] as const,
+  );
+  expect(heard).toContain('remote-state');
+  expect(heard).not.toContain('panel');
+  await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 1');
+
+  // End takes two presses, and ends the link with the presentation.
+  await phone.getByTestId('remote-end').tap();
+  await expect(page.getByTestId('presentation-counter')).toBeVisible();
+  await phone.getByTestId('remote-end').tap();
+  await expect(phone.getByTestId('remote-status')).toHaveText(/has ended/);
+  await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+  await expect(page.getByTestId('layers').locator('li')).toHaveCount(2);
+
+  await presenterContext.close();
+  await phoneContext.close();
+});

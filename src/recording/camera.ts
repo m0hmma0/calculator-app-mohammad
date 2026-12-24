@@ -134,16 +134,29 @@ const reason = (error: unknown, what: string) =>
       ? `No ${what} was found.`
       : `The ${what} could not be started.`;
 
+/** Moves on when the devices are let go, so one still being asked for is let go too. */
+let released = 0;
+
 /** Turns the camera on or off. */
 export async function setCameraOn(on: boolean): Promise<void> {
   stopAll(useCamera.getState().stream);
   useCamera.setState({ stream: null, problem: null });
   if (!on) return;
+  const asked = released;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+      // The presenter's own face: a phone's front camera.
+      video: {
+        facingMode: 'user',
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30 },
+      },
       audio: false,
     });
+    if (asked !== released) return stopAll(stream);
+    // Asked for twice before it came: only the newer is kept.
+    stopAll(useCamera.getState().stream);
     useCamera.setState({ stream });
   } catch (error) {
     useCamera.setState({ problem: reason(error, 'camera') });
@@ -155,11 +168,14 @@ export async function setMicOn(on: boolean): Promise<void> {
   stopAll(useCamera.getState().mic);
   useCamera.setState({ mic: null, problem: null });
   if (!on) return;
+  const asked = released;
   try {
     const mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false,
     });
+    if (asked !== released) return stopAll(mic);
+    stopAll(useCamera.getState().mic);
     useCamera.setState({ mic });
   } catch (error) {
     useCamera.setState({ problem: reason(error, 'microphone') });
@@ -168,6 +184,7 @@ export async function setMicOn(on: boolean): Promise<void> {
 
 /** Presenter view is over: the camera and microphone go off. */
 export function releaseDevices(): void {
+  released += 1;
   const { stream, mic } = useCamera.getState();
   stopAll(stream);
   stopAll(mic);

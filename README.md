@@ -162,7 +162,8 @@ beside the presenter toggles. **Notes** and **Next slide** start hidden each tim
 shown independently. **Celebrations** opens a grid of large icons. **Audience** opens
 the slides-only window when you need it. To record, press **Record** once to open that
 window and again to start; the camera and microphone work without it. Closing that
-window keeps Presenter view open. **End** stops presenting and closes the audience
+window keeps Presenter view open. On a phone or tablet Audience fills the same page
+instead, with the camera, and Back returns to Presenter view. **End** stops presenting and closes the audience
 window.
 
 Celebrations vary from play to play (colours, shapes, where they come from, the sound —
@@ -482,7 +483,9 @@ within it while presenting.
   the presenter, cannot move the slides, needs no sign-in, and ends with the presentation.
 - **Remote control.** While presenting, Remote control shows a link and a QR code: on a
   phone or in another tab it is presenter view — the slide, the next one, the notes, a
-  clock — with big Previous and Next buttons (or a swipe). No sign-in; it works only
+  clock — with big Previous and Next buttons (or a swipe), and presenter view's other
+  controls: the camera (moved, sized and shaped by its outline), pausing and stopping a
+  recording, the laser, stamps, celebrations, Audience and End. No sign-in; it works only
   while that presentation runs. On the signed-out board, only in another tab of the same
   browser.
 - **Presentation.** **Present frames**, on the controls. Frames play in their numbers' order (see

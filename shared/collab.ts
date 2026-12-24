@@ -1,4 +1,5 @@
 import { Inflate, deflateSync } from 'fflate';
+import type { RemoteCommand, RemotePanel } from './remote';
 import type { Role } from './sharing';
 
 /**
@@ -240,6 +241,8 @@ export type ClientMessage =
   | { t: 'remote-state'; state: RemoteState }
   /** A remote's button: passed to the presenter's page. */
   | { t: 'remote'; action: RemoteAction }
+  /** A remote's other controls: the camera, the laser, stamps and the rest. */
+  | { t: 'remote-do'; command: RemoteCommand }
   /** The presenter's video or sound file, played, paused or moved: for slides links. */
   | { t: 'remote-media'; media: RemoteMedia };
 
@@ -261,6 +264,8 @@ export interface RemoteState {
   frame: string | null;
   /** Epoch milliseconds, for the remote's clock; null before it began. */
   since: number | null;
+  /** The presenter's controls as they are, for a remote control (never a slides link). */
+  panel?: RemotePanel;
 }
 
 /** A remote control's key: what its link carries. */
@@ -290,6 +295,7 @@ export type ServerMessage =
   | { t: 'ack' }
   /** To the presenter: a remote's button, or `hello` when a remote has connected. */
   | { t: 'remote'; action: RemoteAction | 'hello' }
+  | { t: 'remote-do'; command: RemoteCommand }
   /** To a remote: where the talk is. */
   | { t: 'remote-state'; state: RemoteState }
   /** To a slides link: the presenter's file, to play, pause or move to match. */

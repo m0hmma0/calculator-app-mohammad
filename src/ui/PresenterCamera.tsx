@@ -13,6 +13,7 @@ import styles from './PresenterCamera.module.css';
  */
 export function PresenterCamera() {
   const presenting = usePresentation((state) => state.presenting);
+  const here = usePresentation((state) => state.here);
   const stream = useCamera((state) => state.stream);
   const layout = useCamera((state) => state.layout);
   const viewport = useBoardStore((state) => state.viewport);
@@ -68,6 +69,7 @@ export function PresenterCamera() {
   return (
     <div
       className={styles.camera}
+      data-here={here || undefined}
       style={{
         left: box.x,
         top: box.y,

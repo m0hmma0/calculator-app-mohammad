@@ -10,6 +10,7 @@ import { keysBetween } from '@/model/zorder';
 import { setViewportGuard, useBoardStore } from '@/state/boardStore';
 import { releaseDevices } from '@/recording/camera';
 import { closeAudienceWindow } from './audience';
+import { closeHere } from './audienceHere';
 import { closeRemote } from './remote';
 
 /** Margin around a frame in presentation, in screen pixels. */
@@ -24,6 +25,8 @@ interface PresentationStore {
   frame: string | null;
   /** The optional audience window is open (`src/workshop/audience.ts`). */
   audience: boolean;
+  /** The audience view fills this page instead (a phone; `audienceHere.ts`). */
+  here: boolean;
   /** When the audience window opened, for the remote's clock. */
   audienceSince: number | null;
   /** When presenting began (epoch ms), for a remote control's clock. */
@@ -42,6 +45,7 @@ export const usePresentation = create<PresentationStore>(() => ({
   presenting: false,
   frame: null,
   audience: false,
+  here: false,
   audienceSince: null,
   startedAt: null,
   heardHere: [],
@@ -174,7 +178,8 @@ export const PRESENTATION_BAR_ROOM = 64;
  */
 function slideArea(): Size {
   const { stageSize } = useBoardStore.getState();
-  const { notesInset, notesSide } = usePresentation.getState();
+  const { notesInset, notesSide, here } = usePresentation.getState();
+  if (here) return stageSize;
   const bar =
     typeof window !== 'undefined' && !window.matchMedia?.(SIDE_PANE_QUERY).matches
       ? PRESENTATION_BAR_ROOM
@@ -190,6 +195,8 @@ function slideArea(): Size {
 /** The view that shows the whole frame: the slide at its own size. */
 function fittedView(frame: Rect): Viewport {
   const size = slideArea();
+  // The audience view in this page: edge to edge, as the audience window is.
+  if (usePresentation.getState().here) return fitToRect(frame, size, 0);
   // In presenter view the big previous and next buttons sit either side: the slide
   // fits between them, centred.
   const room = { width: Math.max(1, size.width - 2 * ARROW_ROOM), height: size.height };
@@ -289,7 +296,11 @@ export function startPresentation(): boolean {
   });
   // The presenter panel growing or shrinking changes the room too.
   const stopNotes = usePresentation.subscribe((state, previous) => {
-    if (state.notesInset !== previous.notesInset || state.notesSide !== previous.notesSide) {
+    if (
+      state.notesInset !== previous.notesInset ||
+      state.notesSide !== previous.notesSide ||
+      state.here !== previous.here
+    ) {
       show(state.frame);
     }
   });
@@ -304,6 +315,7 @@ export function stopPresentation(): void {
   // The audience window goes with the presentation, as a slide show's does.
   stopWatching?.();
   stopWatching = null;
+  closeHere();
   closeAudienceWindow();
   // On without an audience window too, so not left to its closing.
   releaseDevices();
