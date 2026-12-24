@@ -608,8 +608,10 @@ test.describe('presenter view, tidied', () => {
     await threeFrames(page);
     const audience = await presentWithAudience(page);
     const surround = () => middleFraction(audience, 'audience-canvas', SURROUND, 0.95);
-    await expect.poll(surround).toBeGreaterThan(0.05);
+    // Drawn first: before that all of the window is the dark surround.
+    await expect.poll(surround).toBeLessThan(0.9);
     const whole = await surround();
+    expect(whole).toBeGreaterThan(0.05);
     // The wheel zooms in: the slide fills more of the window, its dark surround less.
     await audience.mouse.move(640, 360);
     for (let turn = 0; turn < 6; turn += 1) await audience.mouse.wheel(0, -200);
