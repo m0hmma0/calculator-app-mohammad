@@ -63,11 +63,15 @@ Everything belongs to the user; agents only hold a deploy key.
 
 ### How the user wants work done
 
-- **Branch:** develop on `claude/collaborative-whiteboard-app-hqkq5u`. Never push to
+- **Branch:** work on `main`, push to `main` and deploy only from `main` (the user's
+  decision, 24 December 2026). The old branch, `claude/collaborative-whiteboard-app-hqkq5u`,
+  was merged into it that day: do not commit to it or deploy from it. If a session is
+  set up to push only to a branch of its own, start that branch from `main`, and get
+  the user's go-ahead to bring it into `main` before deploying. Never force-push
   `main`; open a pull request only when asked.
-- **More than one agent works here** (Claude Code and others, on this same branch), and
+- **More than one agent works here** (Claude Code and others, all on `main`), and
   each deploys. Before starting, and again **before every deploy**,
-  `git fetch origin <branch> && git merge FETCH_HEAD`: a deploy builds what is checked
+  `git fetch origin main && git merge FETCH_HEAD`: a deploy builds what is checked
   out, so deploying a stale checkout takes other agents' live work off the site. On
   6 December a deploy without the 28 November commits did that for three minutes.
   `npx wrangler deployments list` shows who deployed what and when.
