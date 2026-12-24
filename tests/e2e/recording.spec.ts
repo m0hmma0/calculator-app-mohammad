@@ -65,6 +65,74 @@ async function cameraOnSlide(audience: Page) {
   });
 }
 
+test('the camera and microphone work with no audience window, and Record opens it, then records', async ({
+  page,
+}) => {
+  await drag(page, 'KeyF', [80, 140], [560, 420]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+  await page.getByTestId('presenter-show-record').click();
+
+  // No window open: both switches work, and the camera shows on the slide here.
+  expect(page.context().pages()).toHaveLength(1);
+  await page.getByTestId('record-camera').click();
+  await expect(page.getByTestId('presenter-camera')).toBeVisible();
+  await page.getByTestId('record-mic').click();
+  await expect(page.getByTestId('record-mic')).toHaveAttribute('aria-checked', 'true');
+
+  // The first press opens the slides window, the camera already on it, and says what next.
+  const opened = page.waitForEvent('popup');
+  await page.getByTestId('record-start').click();
+  const audience = await opened;
+  await expect(audience.getByTestId('audience-camera')).toBeVisible();
+  await expect(page.getByTestId('record-ready')).toBeVisible();
+  await expect(page.getByTestId('record-time')).toHaveCount(0);
+
+  // The second records.
+  await page.getByTestId('record-start').click();
+  await expect(page.getByTestId('record-time')).toBeVisible();
+  await expect(page.getByTestId('record-ready')).toHaveCount(0);
+  await expect
+    .poll(
+      async () => Number(await page.getByTestId('record-stored').getAttribute('data-seconds')),
+      {
+        timeout: 20_000,
+      },
+    )
+    .toBeGreaterThan(0);
+  await page.getByTestId('record-stop').click();
+  await expect(page.getByTestId('record-stop')).toHaveCount(0);
+});
+
+test('ending the presentation turns off a camera used without an audience window', async ({
+  page,
+}) => {
+  await drag(page, 'KeyF', [80, 140], [560, 420]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+  await page.getByTestId('presenter-show-record').click();
+  await page.getByTestId('record-camera').click();
+  await expect(page.getByTestId('presenter-camera')).toBeVisible();
+  await page.getByTestId('present-stop').click();
+  await page.getByTestId('present-start').click();
+  await expect(page.getByTestId('record-camera')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('presenter-camera')).toHaveCount(0);
+});
+
+test('a browser that cannot record says so, and opens no window', async ({ page }) => {
+  // As Chrome on Android is.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: undefined });
+  });
+  await drag(page, 'KeyF', [80, 140], [560, 420]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+  await page.getByTestId('presenter-show-record').click();
+  await page.getByTestId('record-start').click();
+  await expect(page.getByTestId('record-problem')).toContainText('phones cannot');
+  expect(page.context().pages()).toHaveLength(1);
+});
+
 test('the camera shows on the audience slide, and is moved, sized and shaped from here', async ({
   page,
 }) => {

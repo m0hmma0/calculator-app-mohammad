@@ -12,7 +12,7 @@ import styles from './PresenterCamera.module.css';
  * in the recording row.
  */
 export function PresenterCamera() {
-  const audience = usePresentation((state) => state.audience);
+  const presenting = usePresentation((state) => state.presenting);
   const stream = useCamera((state) => state.stream);
   const layout = useCamera((state) => state.layout);
   const viewport = useBoardStore((state) => state.viewport);
@@ -32,7 +32,7 @@ export function PresenterCamera() {
     void video.play().catch(() => {});
   }, [stream]);
 
-  if (!audience || !stream || !frame) return null;
+  if (!presenting || !stream || !frame) return null;
 
   const corner = boardToScreen(viewport, { x: frame.x, y: frame.y });
   const slide = {

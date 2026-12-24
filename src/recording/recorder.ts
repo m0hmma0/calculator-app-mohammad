@@ -131,6 +131,15 @@ const fail = (error: string) => useRecorder.setState({ state: 'idle', error });
 
 type Processor = new (init: { track: MediaStreamTrack }) => { readable: ReadableStream };
 
+const trackProcessor = () =>
+  (window as Window & { MediaStreamTrackProcessor?: Processor }).MediaStreamTrackProcessor;
+
+/** Whether this browser can record a tab at all: Chrome and Edge on a computer, no phone. */
+export const canRecordHere = (): boolean =>
+  typeof navigator.mediaDevices?.getDisplayMedia === 'function' &&
+  typeof VideoEncoder !== 'undefined' &&
+  trackProcessor() !== undefined;
+
 /**
  * Starts recording the audience window. Must run in the click that asked for it: the
  * browser only shows its "choose what to share" window then.
@@ -138,17 +147,12 @@ type Processor = new (init: { track: MediaStreamTrack }) => { readable: Readable
 export async function startRecording(): Promise<void> {
   const state = useRecorder.getState().state;
   if (state !== 'idle' && state !== 'done') return;
+  const TrackProcessor = trackProcessor();
+  if (!canRecordHere() || !TrackProcessor) {
+    return fail('This browser cannot record. Chrome or Edge on a computer can; phones cannot.');
+  }
   const channel = audienceChannelName();
   if (!channel) return fail('Open the audience window with Audience before recording.');
-  const TrackProcessor = (window as Window & { MediaStreamTrackProcessor?: Processor })
-    .MediaStreamTrackProcessor;
-  if (
-    !navigator.mediaDevices?.getDisplayMedia ||
-    typeof VideoEncoder === 'undefined' ||
-    !TrackProcessor
-  ) {
-    return fail('This browser cannot record here. Chrome or Edge can.');
-  }
   // Made inside the click, so it is allowed to run.
   const audio = new AudioContext();
   // Kept on disk as it is made; the browser is asked not to clear it to make room.

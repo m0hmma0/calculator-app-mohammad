@@ -8,6 +8,7 @@ import { selectionAABB } from '@/model/bounds';
 import type { BoardElement } from '@/model/element';
 import { keysBetween } from '@/model/zorder';
 import { setViewportGuard, useBoardStore } from '@/state/boardStore';
+import { releaseDevices } from '@/recording/camera';
 import { closeAudienceWindow } from './audience';
 import { closeRemote } from './remote';
 
@@ -304,6 +305,8 @@ export function stopPresentation(): void {
   stopWatching?.();
   stopWatching = null;
   closeAudienceWindow();
+  // On without an audience window too, so not left to its closing.
+  releaseDevices();
   closeRemote();
   setViewportGuard(null);
   delete document.documentElement.dataset.presenting;

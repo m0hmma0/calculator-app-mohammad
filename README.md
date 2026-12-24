@@ -160,7 +160,8 @@ A PDF's pages come in as numbered frames, each holding its page.
 Use the large arrows beside the slide to go back or forward. The slide number sits
 beside the presenter toggles. **Notes** and **Next slide** start hidden each time and can be
 shown independently. **Celebrations** opens a grid of large icons. **Audience** opens
-the slides-only window when you need it, including for recording. Closing that
+the slides-only window when you need it. To record, press **Record** once to open that
+window and again to start; the camera and microphone work without it. Closing that
 window keeps Presenter view open. **End** stops presenting and closes the audience
 window.
 

@@ -16,6 +16,7 @@ import {
 } from '@/recording/folder';
 import { recordingSpace } from '@/recording/recovery';
 import {
+  canRecordHere,
   clockText,
   pauseRecording,
   recordedMs,
@@ -25,6 +26,7 @@ import {
   stopRecording,
   useRecorder,
 } from '@/recording/recorder';
+import { openAudienceWindow } from '@/workshop/audience';
 import { usePresentation } from '@/workshop/presentation';
 import styles from './RecordControls.module.css';
 
@@ -33,7 +35,9 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
 /**
  * Presenter view's recording row: the camera, the microphone and the slides' own
  * sound, each on or off; the camera's shape; and Record, which records the audience
- * window. While recording: the time, Pause and Stop.
+ * window. While recording: the time, Pause and Stop. The camera and microphone need no
+ * window. With no audience window yet, Record opens it and the next press records: a
+ * browser lets one press open a window or record a tab, not both.
  */
 export function RecordControls() {
   const audience = usePresentation((state) => state.audience);
@@ -45,6 +49,17 @@ export function RecordControls() {
   const recorder = useRecorder();
   const busy = recorder.state === 'recording' || recorder.state === 'paused';
   const [, tick] = useState(0);
+  // What the last press of Record did about the slides window.
+  const [slidesWindow, setSlidesWindow] = useState<'opened' | 'blocked' | null>(null);
+
+  const record = () => {
+    if (!audience && canRecordHere()) {
+      setSlidesWindow(openAudienceWindow() ? 'opened' : 'blocked');
+      return;
+    }
+    setSlidesWindow(null);
+    void startRecording();
+  };
 
   useEffect(() => {
     if (recorder.state !== 'recording') return;
@@ -56,7 +71,6 @@ export function RecordControls() {
     <div className={styles.row} role="group" aria-label="Recording">
       <Switch
         label="Camera"
-        disabled={!audience}
         on={stream !== null}
         testId="record-camera"
         onChange={(on) => void setCameraOn(on)}
@@ -83,7 +97,6 @@ export function RecordControls() {
       ) : null}
       <Switch
         label="Microphone"
-        disabled={!audience}
         on={mic !== null}
         testId="record-mic"
         onChange={(on) => void setMicOn(on)}
@@ -161,17 +174,32 @@ export function RecordControls() {
           <button
             type="button"
             className={`${styles.button} ${styles.record}`}
-            disabled={!audience || recorder.state === 'starting' || recorder.state === 'finishing'}
-            title="Record the audience window: choose the tab ending “— slides” when the browser asks"
+            disabled={recorder.state === 'starting' || recorder.state === 'finishing'}
+            title={
+              audience
+                ? 'Record the slides window: choose the tab ending “— slides” when the browser asks'
+                : 'Opens the slides window, which is what gets recorded'
+            }
             data-testid="record-start"
             onMouseDown={keepFocus}
-            onClick={() => void startRecording()}
+            onClick={record}
           >
             {recorder.state === 'finishing' ? 'Saving…' : '● Record'}
           </button>
         )}
       </span>
-      {!audience ? <span className={styles.sharp}>Open Audience to record.</span> : null}
+      {slidesWindow === 'opened' && audience && !busy ? (
+        <span className={styles.ready} role="status" data-testid="record-ready">
+          The slides window is open. Press Record again to start, and choose the tab ending “—
+          slides”.
+        </span>
+      ) : null}
+      {slidesWindow === 'blocked' && !audience ? (
+        <span className={styles.problem} role="alert" data-testid="record-blocked">
+          The browser blocked the slides window. Allow pop-ups for this site, then press Record
+          again.
+        </span>
+      ) : null}
       <FolderChoice disabled={busy} />
       {busy ? <Sharpness /> : <Room />}
       {problem || recorder.error ? (

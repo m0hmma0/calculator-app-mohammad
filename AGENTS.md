@@ -136,7 +136,7 @@ undo step per press.
 
 Presenter controls (28 November): `startPresentation` opens the one Presenter view
 and switches to the laser. **Audience** opens or focuses the optional slides-only
-window. Its state controls media routing and recording access, while the presenter
+window. Its state controls media routing, while the presenter
 panel and large slide arrows depend on `presenting`. **End** stops the presentation
 and closes the popup. `PresenterNotes` has one counter beside its switches and no
 elapsed timer. Notes and Next slide each start off for every presentation. With
@@ -384,6 +384,14 @@ so ink drawn on a video stays on top of it. A playing video pauses on a click on
 picture (`media-tap`, only with the select or hand tool, so a pen draws over it). A
 frame is picked by its title as well (`frameTitleBox`, passed `zoom` in `PickOptions`
 by the select tool and its hover).
+
+Recording without opening Audience first (24 December, reported by the user: Camera,
+Microphone and Record were grey until Audience was open, which nobody could guess).
+Camera and Microphone work whenever presenting, and `stopPresentation` calls
+`releaseDevices` itself. Record with no audience window opens it and says to press
+again (`record-ready`): `window.open` uses up the press, and `getDisplayMedia` needs
+one, so a single press cannot do both. Where `canRecordHere()` is false (every phone:
+Chrome on Android has no `getDisplayMedia`) Record says so and opens nothing.
 
 Recordings that cannot be lost (12 November): the encoding worker writes every encoded
 piece to the browser's private disk (OPFS, `src/recording/storage.ts`:

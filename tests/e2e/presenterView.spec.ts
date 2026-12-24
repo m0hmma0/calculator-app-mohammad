@@ -140,7 +140,7 @@ test.describe('presenter view', () => {
     await expect(page.getByTestId('presenter-next-preview')).toBeVisible();
 
     await page.getByTestId('presenter-show-record').click();
-    await expect(page.getByTestId('record-start')).toBeDisabled();
+    await expect(page.getByTestId('record-start')).toBeEnabled();
     const opened = page.waitForEvent('popup');
     await page.getByRole('button', { name: 'Audience', exact: true }).click();
     const audience = await opened;
