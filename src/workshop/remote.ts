@@ -6,7 +6,13 @@ import { celebrate, EFFECTS } from '@/fun/effects';
 import { placeStamp } from '@/input/insertions';
 import { addLaserPoint, startLaserMark } from '@/laser/laserTrail';
 import { STAMPS } from '@/model/stamps';
-import { setCameraLayout, setCameraOn, setMicOn, useCamera } from '@/recording/camera';
+import {
+  centreCamera,
+  setCameraLayout,
+  setCameraOn,
+  setMicOn,
+  useCamera,
+} from '@/recording/camera';
 import {
   canRecordHere,
   pauseRecording,
@@ -186,6 +192,8 @@ function perform(command: RemoteCommand): void {
       return;
     case 'layout':
       return setCameraLayout(command.layout, slide ? slide.h / slide.w : undefined);
+    case 'centreCamera':
+      return centreCamera(slide ? slide.h / slide.w : undefined);
     case 'resolution':
       return setResolution(command.value);
     case 'record':

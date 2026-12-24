@@ -483,7 +483,8 @@ test('a remote control in another tab moves the slides, shows the notes, and end
   await remote.getByTestId('remote-next-button').click();
   await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 3');
   await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 2 of 3/);
-  // A swipe across the slide, too.
+  // A swipe across the slide, too, once the laser is off.
+  await remote.getByTestId('remote-laser').click();
   const slide = (await remote.getByTestId('remote-current').boundingBox())!;
   await remote.mouse.move(slide.x + slide.width * 0.8, slide.y + slide.height / 2);
   await remote.mouse.down();

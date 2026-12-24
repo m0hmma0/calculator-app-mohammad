@@ -130,8 +130,8 @@
 
 .toggle[aria-checked='true'] {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .toggle:disabled {
@@ -161,8 +161,8 @@
 }
 
 .chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--sub);
+  background: var(--sub-soft);
 }
 
 .chip:hover {

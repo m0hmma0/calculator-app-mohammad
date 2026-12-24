@@ -78,8 +78,8 @@ test.describe('on a phone', () => {
           .evaluate((video: HTMLVideoElement) => video.videoWidth > 0 && !video.paused),
       )
       .toBe(true);
-    // The slide goes edge to edge: the camera is a fifth of the whole screen's width.
-    await expect.poll(async () => (await camera.boundingBox())!.width / 390).toBeGreaterThan(0.19);
+    // The slide goes edge to edge, and the camera is 30% of its height.
+    await expect.poll(async () => (await camera.boundingBox())!.width / 390).toBeCloseTo(0.15, 2);
 
     await page.evaluate(() => history.back());
     await expect(page.getByTestId('presenter-notes')).toBeVisible();
@@ -142,7 +142,21 @@ test.describe('on a phone', () => {
     await expect(outline).toBeVisible();
     await expect(remote.locator('video')).toHaveCount(0);
 
+    // The laser is on from the start: the camera stays put under it, until it is off.
+    await expect(remote.getByTestId('remote-laser')).toHaveAttribute('aria-checked', 'true');
+    await expect(remote.getByTestId('remote-camera-size')).toBeHidden();
+    await expect(remote.getByTestId('remote-camera-fixed')).toBeVisible();
     const before = (await camera.boundingBox())!;
+    const still = (await outline.boundingBox())!;
+    await remote.mouse.move(still.x + still.width / 2, still.y + still.height / 2);
+    await remote.mouse.down();
+    await remote.mouse.move(still.x - 60, still.y - 40, { steps: 5 });
+    await remote.mouse.up();
+    await remote.waitForTimeout(300);
+    expect((await camera.boundingBox())!.x).toBeCloseTo(before.x, 0);
+    await remote.getByTestId('remote-laser').click();
+    await expect(remote.getByTestId('remote-camera-fixed')).toHaveCount(0);
+
     const box = (await outline.boundingBox())!;
     const slide = (await remote.getByTestId('remote-current').boundingBox())!;
     await remote.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -168,6 +182,21 @@ test.describe('on a phone', () => {
         return now.height / now.width;
       })
       .toBeCloseTo(9 / 16, 1);
+
+    // Centred, it keeps its height on the slide; reset, it is back where it started.
+    const high = (await camera.boundingBox())!.y;
+    await remote.getByTestId('remote-camera-centre').click();
+    await expect
+      .poll(async () => {
+        const now = (await camera.boundingBox())!;
+        return Math.round(now.x + now.width / 2);
+      })
+      .toBe(195);
+    expect((await camera.boundingBox())!.y).toBeCloseTo(high, 0);
+    await remote.getByTestId('remote-camera-shape-circle').click();
+    await remote.getByTestId('remote-camera-reset').click();
+    await expect.poll(async () => (await camera.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    expect((await camera.boundingBox())!.width).toBeCloseTo(before.width, 0);
 
     // The slides still move from there with the audience view open, and it closes.
     await remote.getByTestId('remote-next-button').click();

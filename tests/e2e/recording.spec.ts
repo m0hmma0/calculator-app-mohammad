@@ -143,11 +143,16 @@ test('the camera shows on the audience slide, and is moved, sized and shaped fro
   await expect(page.getByTestId('presenter-camera')).toBeVisible();
   await expect(audience.getByTestId('audience-camera')).toBeVisible();
   await expect.poll(async () => (await cameraOnSlide(audience)).playing).toBe(true);
-  // It starts at the middle of the slide's foot, round: a fifth of its width.
+  // It starts at the middle of the slide's foot, round: 30% of its height.
   const start = await cameraOnSlide(audience);
   expect(start.left).toBeCloseTo(0.4, 1);
   expect(start.top).toBeGreaterThan(0.5);
   expect(start.aspect).toBeCloseTo(1, 1);
+
+  // With the laser out it stays put; the laser away, it can be dragged.
+  await expect(page.getByTestId('presenter-camera-size')).toBeHidden();
+  await page.getByTestId('tool-hand').click();
+  await expect(page.getByTestId('presenter-camera-size')).toBeVisible();
 
   // Dragged to the top left here, it goes there on the audience slide too.
   const box = (await page.getByTestId('presenter-camera').boundingBox())!;
@@ -174,10 +179,18 @@ test('the camera shows on the audience slide, and is moved, sized and shaped fro
   await page.getByTestId('camera-shape-wide').click();
   await expect.poll(async () => (await cameraOnSlide(audience)).aspect).toBeCloseTo(9 / 16, 1);
 
+  // Centred at the height it has, then back at the foot.
+  const high = (await cameraOnSlide(audience)).top;
+  await page.getByTestId('camera-centre').click();
+  await expect.poll(async () => (await cameraOnSlide(audience)).left).toBeGreaterThan(0.15);
+  expect((await cameraOnSlide(audience)).top).toBeCloseTo(high, 2);
+  await page.getByTestId('camera-reset').click();
+  await expect.poll(async () => (await cameraOnSlide(audience)).top).toBeGreaterThan(0.6);
+
   // Kept for next time, and off with presenter view.
   await page.getByTestId('present-stop').click();
   await expect.poll(() => audience.isClosed()).toBe(true);
-  const kept = await page.evaluate(() => localStorage.getItem('sabboura:camera-layout'));
+  const kept = await page.evaluate(() => localStorage.getItem('sabboura:camera-place'));
   expect(JSON.parse(kept!)).toMatchObject({ shape: 'wide' });
 });
 
@@ -376,7 +389,7 @@ test('the camera sits over a video on the slide, not behind it', async ({ page }
   // The camera in the middle of the slide, where the video will be.
   await page.evaluate(() =>
     localStorage.setItem(
-      'sabboura:camera-layout',
+      'sabboura:camera-place',
       JSON.stringify({ x: 0.3, y: 0.3, w: 0.4, shape: 'square', auto: false }),
     ),
   );

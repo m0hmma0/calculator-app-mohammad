@@ -8,8 +8,9 @@ import styles from './PresenterCamera.module.css';
 
 /**
  * The camera on the presenter's slide, in presenter view: where it shows in the
- * audience window. Drag it to move it; drag its corner to size it. Its shape is chosen
- * in the recording row.
+ * audience window. Drag it to move it; drag its corner to size it. While the laser is
+ * out it stays put, and the laser points over it. Its shape is chosen in the recording
+ * row, which also resets and centres it.
  */
 export function PresenterCamera() {
   const presenting = usePresentation((state) => state.presenting);
@@ -18,6 +19,7 @@ export function PresenterCamera() {
   const layout = useCamera((state) => state.layout);
   const viewport = useBoardStore((state) => state.viewport);
   const frame = useFrameOnShow();
+  const fixed = useBoardStore((state) => state.tool === 'laser');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const gesture = useRef<{
     mode: 'move' | 'size';
@@ -75,6 +77,7 @@ export function PresenterCamera() {
     <div
       className={styles.camera}
       data-here={here || undefined}
+      data-fixed={fixed || undefined}
       style={{
         left: box.x,
         top: box.y,

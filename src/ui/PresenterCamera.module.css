@@ -30,6 +30,16 @@
   cursor: nwse-resize;
 }
 
+/* The laser is out: the camera is not to drag, and the laser draws over it. */
+.camera[data-fixed] {
+  outline: none;
+  pointer-events: none;
+}
+
+.camera[data-fixed] .handle {
+  display: none;
+}
+
 /* The audience view in this page: the camera as the audience sees it, not to drag. */
 .camera[data-here] {
   outline: none;

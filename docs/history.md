@@ -530,3 +530,15 @@ directly; YouTube, Vimeo and SoundCloud are started and then told by `postMessag
 stand-in, not the real sites); Spotify can only be started and stopped. A press made
 inside such a player is not known to the remote. The next slide's picture there is
 small, in the slide's own shape.
+
+The camera's size and the laser (24 December, asked for). A camera nobody has moved is
+30% of the slide's height (`AUTO_H`; a wide one is as wide as allowed, so shorter), with
+its foot just inside the slide's. Places are now kept under `sabboura:camera-place`; the
+older key gives only the shape, so everyone starts from the new place once. Center puts
+it in the middle side to side at its height, Reset position gives back place and size;
+both are with the camera's shapes in presenter view and on the remote. The remote sends
+`centreCamera` and the presenting device works out where that is: the remote's own idea
+of the size can be a moment old. The laser is on when the remote opens, and while it is
+on the camera cannot be dragged or sized on that device. Main switches are the accent
+colour, the ones inside them teal (`--sub`). Asked about and turned down: anything about
+the black bars beside a slide that is not the phone's shape.

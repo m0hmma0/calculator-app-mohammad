@@ -276,7 +276,8 @@ test('the remote points the laser, stamps, celebrates and ends the presentation'
       return painted;
     });
   expect(await laserThere()).toBe(0);
-  await phone.getByTestId('remote-laser').tap();
+  // On from the start.
+  await expect(phone.getByTestId('remote-laser')).toHaveAttribute('aria-checked', 'true');
   const slide = (await phone.getByTestId('remote-current').boundingBox())!;
   const middle = slide.y + slide.height / 2;
   await phone.mouse.move(slide.x + 100, middle);

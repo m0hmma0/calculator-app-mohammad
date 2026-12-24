@@ -20,6 +20,8 @@ export interface CameraPlace {
 export type RemoteCommand =
   | { do: 'camera' | 'mic' | 'slideSound' | 'audience'; on: boolean }
   | { do: 'layout'; layout: Partial<CameraPlace> }
+  /** To the middle, side to side: worked out there, where its size is known for sure. */
+  | { do: 'centreCamera' }
   | { do: 'resolution'; value: 720 | 1080 }
   /** Starting is not here: a browser starts a recording only from a press on that device. */
   | { do: 'record'; what: 'pause' | 'resume' | 'stop' }
@@ -95,6 +97,8 @@ export function cleanCommand(raw: unknown): RemoteCommand | null {
       const layout = cleanLayout(value.layout);
       return Object.keys(layout).length > 0 ? { do: 'layout', layout } : null;
     }
+    case 'centreCamera':
+      return { do: 'centreCamera' };
     case 'resolution':
       return value.value === 720 || value.value === 1080
         ? { do: 'resolution', value: value.value }

@@ -87,6 +87,15 @@
   touch-action: none;
 }
 
+.camera[data-fixed] {
+  border-style: solid;
+  pointer-events: none;
+}
+
+.camera[data-fixed] .cameraHandle {
+  display: none;
+}
+
 .cameraLabel {
   font-size: 11px;
   font-weight: 600;
@@ -157,11 +166,30 @@
 }
 
 .pill[aria-checked='true'],
-.pill[aria-pressed='true'],
-.emoji[aria-pressed='true'] {
+.pill[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-ink);
+}
+
+.pill[aria-checked='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* What a switch opens has a colour of its own, so the main row stands apart from it. */
+.sub .pill {
+  border-color: var(--sub);
+  color: var(--sub-ink);
+}
+
+.sub .pill[aria-checked='true'],
+.sub .pill[aria-pressed='true'],
+.emoji[aria-pressed='true'] {
+  border-color: var(--sub);
+  background: var(--sub-soft);
+  color: var(--sub-ink);
+  font-weight: 600;
 }
 
 .media {

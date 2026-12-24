@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   CAMERA_SHAPES,
+  centreCamera,
+  RESET_LAYOUT,
   setCameraLayout,
   setCameraOn,
   setMicOn,
@@ -26,7 +28,9 @@ import {
   stopRecording,
   useRecorder,
 } from '@/recording/recorder';
+import { useBoardStore } from '@/state/boardStore';
 import { openAudienceWindow } from '@/workshop/audience';
+import { useFrameOnShow } from '@/workshop/onShow';
 import { usePresentation } from '@/workshop/presentation';
 import styles from './RecordControls.module.css';
 
@@ -45,6 +49,9 @@ export function RecordControls() {
   const mic = useCamera((state) => state.mic);
   const slideSound = useCamera((state) => state.slideSound);
   const shape = useCamera((state) => state.layout.shape);
+  const frame = useFrameOnShow();
+  const slideAspect = frame ? frame.h / frame.w : undefined;
+  const laser = useBoardStore((state) => state.tool === 'laser');
   const problem = useCamera((state) => state.problem);
   const recorder = useRecorder();
   const busy = recorder.state === 'recording' || recorder.state === 'paused';
@@ -88,12 +95,41 @@ export function RecordControls() {
               className={styles.shape}
               data-testid={`camera-shape-${each.shape}`}
               onMouseDown={keepFocus}
-              onClick={() => setCameraLayout({ shape: each.shape })}
+              onClick={() => setCameraLayout({ shape: each.shape }, slideAspect)}
             >
               <ShapeIcon shape={each.shape} />
             </button>
           ))}
         </span>
+      ) : null}
+      {stream ? (
+        <>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.place}`}
+            title="In the middle, side to side, at the same height"
+            data-testid="camera-centre"
+            onMouseDown={keepFocus}
+            onClick={() => centreCamera(slideAspect)}
+          >
+            Center
+          </button>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.place}`}
+            title="Back to the bottom, at its usual size"
+            data-testid="camera-reset"
+            onMouseDown={keepFocus}
+            onClick={() => setCameraLayout(RESET_LAYOUT, slideAspect)}
+          >
+            Reset position
+          </button>
+          {laser ? (
+            <span className={styles.sizeLabel} data-testid="camera-fixed">
+              Put the laser away to drag the camera.
+            </span>
+          ) : null}
+        </>
       ) : null}
       <Switch
         label="Microphone"

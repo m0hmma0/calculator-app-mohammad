@@ -10,7 +10,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--sub);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
@@ -46,8 +46,8 @@
 }
 
 .switch[aria-checked='true'] .knob {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--sub);
+  border-color: var(--sub);
 }
 
 .switch[aria-checked='true'] .knob::after {
@@ -73,8 +73,8 @@
 }
 
 .shape[aria-checked='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--sub);
+  color: var(--sub);
 }
 
 .actions {
@@ -96,6 +96,11 @@
 
 .button:hover:not(:disabled) {
   background: var(--surface-2);
+}
+
+.place {
+  border-color: var(--sub);
+  color: var(--sub-ink);
 }
 
 .record {

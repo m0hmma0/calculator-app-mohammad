@@ -22,7 +22,7 @@ export interface CameraLayout {
   /** Width, as a fraction of the slide's width. */
   w: number;
   shape: CameraShape;
-  /** Not placed by hand: at the middle of the slide's foot, whatever its size or shape. */
+  /** Not placed by hand: `AUTO_H` of the slide's height, at the middle of its foot. */
   auto?: boolean;
 }
 
@@ -41,7 +41,10 @@ export const MIN_W = 0.06;
 export const MAX_W = 0.9;
 
 /** The gap under a camera nobody has moved, as a fraction of the slide's height. */
-export const FOOT_GAP = 0.04;
+export const FOOT_GAP = 0.01;
+
+/** How tall a camera nobody has sized is, as a fraction of the slide's height. */
+export const AUTO_H = 0.3;
 
 export const DEFAULT_LAYOUT: CameraLayout = {
   x: 0.4,
@@ -51,23 +54,26 @@ export const DEFAULT_LAYOUT: CameraLayout = {
   auto: true,
 };
 
-const KEY = 'sabboura:camera-layout';
+const KEY = 'sabboura:camera-place';
+/** Before the new starting place and size (24 December): only its shape is still used. */
+const OLD_KEY = 'sabboura:camera-layout';
 
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, Number.isFinite(value) ? value : low));
 
 /**
  * Keeps a layout whole and on the slide: a width within bounds, and the box inside
- * the slide's edges for a slide of this shape (height over width).
+ * the slide's edges for a slide of this shape (height over width). With no slide to
+ * go by, its height is left alone: on a tall slide a wide camera fits.
  */
-export function tidyLayout(layout: Partial<CameraLayout>, slideAspect = 9 / 16): CameraLayout {
+export function tidyLayout(layout: Partial<CameraLayout>, slideAspect?: number): CameraLayout {
   const shape = CAMERA_SHAPES.some((each) => each.shape === layout.shape)
     ? layout.shape!
     : DEFAULT_LAYOUT.shape;
   let w = clamp(layout.w ?? DEFAULT_LAYOUT.w, MIN_W, MAX_W);
   // As a fraction of the slide's height, the box is this tall.
-  let h = (w * ASPECT[shape]) / slideAspect;
-  if (h > 1) {
+  let h = slideAspect ? (w * ASPECT[shape]) / slideAspect : 0;
+  if (slideAspect && h > 1) {
     w = slideAspect / ASPECT[shape];
     h = 1;
   }
@@ -80,17 +86,19 @@ export function tidyLayout(layout: Partial<CameraLayout>, slideAspect = 9 / 16):
   };
 }
 
-/** The layout with its place worked out for a slide of this shape, if it is automatic. */
+/** The layout with its size and place worked out for this slide, if it is automatic. */
 export function placed(layout: CameraLayout, slideAspect: number): CameraLayout {
   if (!layout.auto) return layout;
-  const h = (layout.w * ASPECT[layout.shape]) / slideAspect;
-  return { ...layout, x: (1 - layout.w) / 2, y: Math.max(0, 1 - h - FOOT_GAP) };
+  // Too wide for the slide at that height (a wide camera on a phone): as wide as allowed.
+  const w = Math.min(MAX_W, (AUTO_H * slideAspect) / ASPECT[layout.shape]);
+  const h = (w * ASPECT[layout.shape]) / slideAspect;
+  return { ...layout, w, x: (1 - w) / 2, y: 1 - h - FOOT_GAP };
 }
 
 /** Where the camera goes on a slide shown at this rectangle (any units). */
 export function cameraRect(layout: CameraLayout, slide: Rect): Rect {
-  const w = layout.w * slide.w;
-  const { x, y } = placed(layout, slide.h / slide.w);
+  const { x, y, w: share } = placed(layout, slide.h / slide.w);
+  const w = share * slide.w;
   return {
     x: slide.x + x * slide.w,
     y: slide.y + y * slide.h,
@@ -107,10 +115,11 @@ export function cameraRadius(shape: CameraShape): string {
 function load(): CameraLayout {
   try {
     const stored = localStorage.getItem(KEY);
-    if (stored) {
-      // Kept before 24 December, with no word on it: its size and shape stay, and it
-      // moves once to the new starting place.
-      return tidyLayout({ auto: true, ...(JSON.parse(stored) as Partial<CameraLayout>) });
+    if (stored) return tidyLayout(JSON.parse(stored) as Partial<CameraLayout>);
+    const old = localStorage.getItem(OLD_KEY);
+    if (old) {
+      const { shape } = JSON.parse(old) as Partial<CameraLayout>;
+      return tidyLayout({ ...DEFAULT_LAYOUT, shape });
     }
   } catch {
     // Unreadable or refused: the default.
@@ -140,16 +149,25 @@ export const useCamera = create<CameraStore>(() => ({
 
 export function setCameraLayout(next: Partial<CameraLayout>, slideAspect?: number): void {
   const moved = next.x !== undefined || next.y !== undefined;
-  const layout = tidyLayout(
-    { ...useCamera.getState().layout, ...next, ...(moved ? { auto: false } : {}) },
-    slideAspect,
-  );
+  const now = useCamera.getState().layout;
+  // Moved from where it was put by itself, it keeps that size, and that height or side.
+  const from = moved && slideAspect ? placed(now, slideAspect) : now;
+  const layout = tidyLayout({ ...from, ...next, ...(moved ? { auto: false } : {}) }, slideAspect);
   useCamera.setState({ layout });
   try {
     localStorage.setItem(KEY, JSON.stringify(layout));
   } catch {
     // It still works; it is just not remembered.
   }
+}
+
+/** Back to where, and the size, it starts at. Its shape stays. */
+export const RESET_LAYOUT: Partial<CameraLayout> = { auto: true };
+
+/** To the middle, side to side, at the height it has. Not moved by hand, it is there. */
+export function centreCamera(slideAspect?: number): void {
+  const { layout } = useCamera.getState();
+  if (!layout.auto) setCameraLayout({ x: (1 - layout.w) / 2 }, slideAspect);
 }
 
 const stopAll = (stream: MediaStream | null) =>

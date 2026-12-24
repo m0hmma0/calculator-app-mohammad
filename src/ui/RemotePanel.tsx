@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { EFFECTS } from '@/fun/effects';
 import type { BoardElement } from '@/model/element';
 import { STAMPS } from '@/model/stamps';
-import { CAMERA_SHAPES } from '@/recording/camera';
+import { CAMERA_SHAPES, RESET_LAYOUT } from '@/recording/camera';
 import { clockText } from '@/recording/recorder';
 import type { RemoteCommand, RemotePanel } from '@shared/remote';
 import type { RemoteMode } from './RemoteSlide';
@@ -165,7 +165,14 @@ export function RemoteExtras({
           {panel.problem}
         </p>
       ) : null}
-      {record ? <RemoteRecord panel={panel} busy={busy} onCommand={onCommand} /> : null}
+      {record ? (
+        <RemoteRecord
+          panel={panel}
+          busy={busy}
+          laser={mode.kind === 'laser'}
+          onCommand={onCommand}
+        />
+      ) : null}
       {parts.stamps ? (
         <div className={styles.pills} role="group" aria-label="Stamps">
           {STAMPS.map((stamp) => (
@@ -254,10 +261,12 @@ const ASKING_MS = 1200;
 function RemoteRecord({
   panel,
   busy,
+  laser,
   onCommand,
 }: {
   panel: RemotePanel;
   busy: boolean;
+  laser: boolean;
   onCommand: (command: RemoteCommand) => void;
 }) {
   // Asked for from here and not on yet: that device is probably asking its person.
@@ -277,7 +286,7 @@ function RemoteRecord({
   };
 
   return (
-    <div className={styles.pills} role="group" aria-label="Recording">
+    <div className={`${styles.pills} ${styles.sub}`} role="group" aria-label="Recording">
       <Pill
         label="Camera"
         on={panel.camera}
@@ -298,6 +307,33 @@ function RemoteRecord({
             </button>
           ))
         : null}
+      {panel.camera ? (
+        <>
+          <button
+            type="button"
+            className={styles.pill}
+            title="In the middle, side to side, at the same height"
+            data-testid="remote-camera-centre"
+            onClick={() => onCommand({ do: 'centreCamera' })}
+          >
+            Center
+          </button>
+          <button
+            type="button"
+            className={styles.pill}
+            title="Back to the bottom, at its usual size"
+            data-testid="remote-camera-reset"
+            onClick={() => onCommand({ do: 'layout', layout: RESET_LAYOUT })}
+          >
+            Reset position
+          </button>
+          {laser ? (
+            <span className={styles.hint} data-testid="remote-camera-fixed">
+              Turn Laser off to drag the camera.
+            </span>
+          ) : null}
+        </>
+      ) : null}
       {panel.canRecord ? (
         <>
           <Pill

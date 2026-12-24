@@ -39,7 +39,18 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
   const [state, setState] = useState<RemoteState>({ frame: null, since: null });
   const send = useRef<(action: RemoteAction) => void>(() => {});
   const order = useRef<(command: RemoteCommand) => void>(() => {});
-  const [mode, setMode] = useState<RemoteMode>({ kind: 'swipe' });
+  // The laser is out from the start, as in presenter view; stamps take over from it, or
+  // from swiping, only while one is picked.
+  const [laser, setLaser] = useState(true);
+  const [stamp, setStamp] = useState<string | null>(null);
+  const mode: RemoteMode = stamp ? { kind: 'stamp', stamp } : { kind: laser ? 'laser' : 'swipe' };
+  const setMode = (next: RemoteMode) => {
+    setStamp(next.kind === 'stamp' ? next.stamp : null);
+    // Putting the stamp away goes back to what was there before it.
+    if (next.kind !== 'stamp' && !(stamp && next.kind === 'swipe')) {
+      setLaser(next.kind === 'laser');
+    }
+  };
   const [parts, setPart] = useParts();
   const elements = useBoardStore((store) => store.elements);
   const [now, setNow] = useState(() => Date.now());

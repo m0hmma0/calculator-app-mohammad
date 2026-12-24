@@ -39,6 +39,7 @@ describe('what a remote control may ask', () => {
       do: 'layout',
       layout: { x: 0, w: 1, shape: 'wide' },
     });
+    expect(cleanCommand({ do: 'centreCamera', x: 5 })).toEqual({ do: 'centreCamera' });
     const many = Array.from({ length: 500 }, (_, x) => ({ x, y: 0, age: 1e9 }));
     const laser = cleanCommand({ do: 'laser', start: true, points: [null, ...many] });
     if (laser?.do !== 'laser') throw new Error('not a laser');

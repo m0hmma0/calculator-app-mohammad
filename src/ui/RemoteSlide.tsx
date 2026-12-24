@@ -20,7 +20,8 @@ const TAP_PX = 10;
 /**
  * The slide on show, on the remote control: swiped to move on or back, pointed at with
  * the laser, or stamped. While the presenter's camera is on, its outline sits where it
- * is on their slide, to drag and size; its picture is not sent here.
+ * is on their slide, to drag and size, except while the laser is on; its picture is not
+ * sent here.
  */
 export function RemoteSlide({
   frame,
@@ -130,7 +131,13 @@ export function RemoteSlide({
         testId="remote-current"
       />
       {panel?.camera && size.width > 0 ? (
-        <CameraOutline frame={frame} size={size} layout={panel.layout} onCommand={onCommand} />
+        <CameraOutline
+          frame={frame}
+          size={size}
+          layout={panel.layout}
+          fixed={mode.kind === 'laser'}
+          onCommand={onCommand}
+        />
       ) : null}
       {dot ? <span className={styles.dot} style={{ left: dot.x, top: dot.y }} /> : null}
     </div>
@@ -142,11 +149,14 @@ function CameraOutline({
   frame,
   size,
   layout,
+  fixed,
   onCommand,
 }: {
   frame: BoardElement;
   size: { width: number; height: number };
   layout: CameraPlace;
+  /** The laser is on: it points over the camera, which stays put. */
+  fixed: boolean;
   onCommand: (command: RemoteCommand) => void;
 }) {
   // While dragging, and until the presenter has answered, the place chosen here.
@@ -215,6 +225,7 @@ function CameraOutline({
   return (
     <div
       className={styles.camera}
+      data-fixed={fixed || undefined}
       style={{
         left: box.x,
         top: box.y,
