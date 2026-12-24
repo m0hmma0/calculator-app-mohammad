@@ -1,0 +1,191 @@
+{
+  "title": "Lesson 2 - Food",
+  "slides": [
+    {
+      "text": "Apple",
+      "icon": "red-apple",
+      "background": "red"
+    },
+    {
+      "text": "Banana",
+      "icon": "banana",
+      "background": "yellow"
+    },
+    {
+      "text": "Orange",
+      "icon": "tangerine",
+      "background": "orange"
+    },
+    {
+      "text": "Carrot",
+      "icon": "carrot",
+      "background": "green"
+    },
+    {
+      "text": "Bread",
+      "icon": "bread",
+      "background": "cream"
+    },
+    {
+      "text": "Cheese",
+      "icon": "cheese-wedge",
+      "background": "blue"
+    },
+    {
+      "text": "Egg",
+      "icon": "egg",
+      "background": "purple"
+    },
+    {
+      "text": "Rice",
+      "icon": "cooked-rice",
+      "background": "cyan"
+    },
+    {
+      "text": "Milk",
+      "icon": "white-milk",
+      "background": "pink"
+    },
+    {
+      "text": "Juice",
+      "icon": "beverage-box",
+      "background": "pink"
+    },
+    {
+      "text": "Eat\nthe apple",
+      "background": "red",
+      "scene": [
+        {
+          "icon": "grinning-face",
+          "x": 190,
+          "y": 290,
+          "size": 310
+        },
+        {
+          "icon": "red-apple",
+          "x": 275,
+          "y": 440,
+          "size": 200,
+          "rotate": -8,
+          "bites": [
+            [198, 425, 30],
+            [208, 468, 28]
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Drink\nthe milk",
+      "background": "pink",
+      "scene": [
+        {
+          "icon": "face-with-open-mouth",
+          "x": 160,
+          "y": 330,
+          "size": 290
+        },
+        {
+          "icon": "white-milk",
+          "x": 277,
+          "y": 400,
+          "size": 165,
+          "rotate": -66
+        }
+      ]
+    },
+    {
+      "text": "Cut\nthe bread",
+      "background": "cream",
+      "scene": [
+        {
+          "icon": "baguette-bread",
+          "x": 190,
+          "y": 460,
+          "size": 290,
+          "rotate": 12
+        },
+        {
+          "icon": "kitchen-knife",
+          "x": 245,
+          "y": 320,
+          "size": 230,
+          "rotate": 48
+        }
+      ]
+    },
+    {
+      "text": "Wash\nthe carrot",
+      "background": "blue",
+      "scene": [
+        {
+          "icon": "shower",
+          "x": 275,
+          "y": 215,
+          "size": 190
+        },
+        {
+          "icon": "carrot",
+          "x": 170,
+          "y": 460,
+          "size": 250
+        },
+        {
+          "icon": "bubbles",
+          "x": 285,
+          "y": 520,
+          "size": 120
+        },
+        {
+          "icon": "droplet",
+          "x": 170,
+          "y": 310,
+          "size": 40,
+          "rotate": 20
+        },
+        {
+          "icon": "droplet",
+          "x": 225,
+          "y": 335,
+          "size": 34,
+          "rotate": 20
+        }
+      ]
+    },
+    {
+      "text": "Cook\nthe egg",
+      "background": "yellow",
+      "scene": [
+        {
+          "icon": "cook",
+          "x": 150,
+          "y": 270,
+          "size": 270
+        },
+        {
+          "icon": "fire",
+          "x": 215,
+          "y": 590,
+          "size": 95
+        },
+        {
+          "icon": "fire",
+          "x": 150,
+          "y": 590,
+          "size": 75
+        },
+        {
+          "icon": "fire",
+          "x": 280,
+          "y": 590,
+          "size": 75
+        },
+        {
+          "icon": "cooking",
+          "x": 235,
+          "y": 480,
+          "size": 230
+        }
+      ]
+    }
+  ]
+}

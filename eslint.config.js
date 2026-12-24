@@ -10,6 +10,7 @@ export default tseslint.config(
       'dist',
       'dist-preview',
       'dist-test',
+      'lesson-build',
       'preview.html',
       'coverage',
       'playwright-report',
