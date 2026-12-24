@@ -48,6 +48,9 @@ interface Attachment {
 const MESSAGE_RATE = 100;
 const MESSAGE_BURST = 400;
 
+/** How long a presentation's links wait for its page to come back (24 December). */
+const REMOTE_KEPT_MS = 2 * 60 * 60 * 1000;
+
 /** Take a full snapshot after this many updates, so loading never replays thousands. */
 const SNAPSHOT_EVERY = 200;
 /** Write the board to R2 and D1 this long after the last change. */
@@ -318,7 +321,7 @@ export class BoardRoom extends DurableObject<Env> {
     if (!this.meta('created')) this.setMeta('created', String(Date.now()));
   }
 
-  /** One alarm serves two jobs — saving and rechecking access — so it fires at the sooner. */
+  /** One alarm serves saving, rechecking access and ending forgotten remotes, so it fires at the sooner. */
   private async scheduleAlarm(at: number): Promise<void> {
     const pending = await this.ctx.storage.getAlarm();
     if (pending === null || at < pending) await this.ctx.storage.setAlarm(at);
@@ -336,6 +339,10 @@ export class BoardRoom extends DurableObject<Env> {
       await this.reauthorize();
     } else if (recheckAt) {
       await this.scheduleAlarm(recheckAt);
+    }
+    const awaySince = Number(this.meta('remoteAway') ?? 0);
+    if (awaySince && !this.endIfAbandoned() && this.presenterSockets().length === 0) {
+      await this.scheduleAlarm(awaySince + REMOTE_KEPT_MS);
     }
   }
 
@@ -450,30 +457,62 @@ export class BoardRoom extends DurableObject<Env> {
     return this.others(null).filter((ws) => this.attachment(ws).remote === true);
   }
 
-  /** The presenter's page that made the remote control link: its open sockets. */
-  private presenterSockets(): WebSocket[] {
+  /** Whether this socket is, or was, the page that made the remote control link. */
+  private isPresenter(ws: WebSocket): boolean {
     const uid = this.meta('remoteUid');
     const tab = this.meta('remoteTab');
-    if (!uid) return [];
-    return this.others(null).filter((ws) => {
-      const { user, tab: own, remote } = this.attachment(ws);
-      return !remote && user?.uid === uid && (tab === '' || own === tab);
-    });
+    const { user, tab: own, remote } = this.attachment(ws);
+    return Boolean(uid) && !remote && user?.uid === uid && (tab === '' || own === tab);
   }
 
-  /** The link stops working, and any remote holding it is let go with `code`. */
-  private endRemote(code: 'ended' | 'waiting', message: string, forget: boolean): void {
-    if (forget) {
-      // Remembered as ended, so a link from it says so rather than waiting for ever.
-      const ended = [this.meta('remoteKey'), this.meta('watchKey'), ...this.endedKeys()]
-        .filter((each): each is string => Boolean(each))
-        .slice(0, 12);
-      this.setMeta('endedKeys', ended.join(' '));
-      this.sql.exec(
-        "DELETE FROM meta WHERE key IN ('remoteKey', 'watchKey', 'remoteUid', 'remoteTab')",
-      );
+  /** That page's open sockets. */
+  private presenterSockets(): WebSocket[] {
+    return this.others(null).filter((ws) => this.isPresenter(ws));
+  }
+
+  /** The presentation is over: its links stop working, and whoever holds one is told. */
+  private endRemote(): void {
+    this.endKey('remoteKey');
+    this.endKey('watchKey');
+    this.sql.exec("DELETE FROM meta WHERE key IN ('remoteUid', 'remoteTab', 'remoteAway')");
+  }
+
+  /** One link stops working: the remote control's, or the slides'. */
+  private endKey(which: 'remoteKey' | 'watchKey'): void {
+    const key = this.meta(which);
+    if (key) {
+      // Remembered as ended, so the link says so rather than waiting for ever.
+      this.setMeta('endedKeys', [key, ...this.endedKeys()].slice(0, 12).join(' '));
+      this.sql.exec('DELETE FROM meta WHERE key = ?', which);
     }
-    for (const ws of this.remotes()) this.refuse(ws, code, message);
+    for (const ws of this.remotes()) {
+      if ((this.attachment(ws).watchOnly === true) === (which === 'watchKey')) {
+        this.refuse(ws, 'ended', 'This presentation has ended');
+      }
+    }
+  }
+
+  /**
+   * The presenter's page is not connected: on a phone, behind another app. Remotes stay
+   * and are told; the links are kept for `REMOTE_KEPT_MS`, for the page to come back to.
+   */
+  private presenterAway(to: WebSocket[]): void {
+    let since = Number(this.meta('remoteAway') ?? 0);
+    if (!since) {
+      since = Date.now();
+      this.setMeta('remoteAway', String(since));
+    }
+    this.ctx.waitUntil(this.scheduleAlarm(since + REMOTE_KEPT_MS));
+    for (const ws of to) this.sendJson(ws, { t: 'remote-away' });
+  }
+
+  /** Ends links whose presenter has been away too long. True if it did. */
+  private endIfAbandoned(): boolean {
+    const since = Number(this.meta('remoteAway') ?? 0);
+    if (!since || Date.now() - since < REMOTE_KEPT_MS) return false;
+    if (this.presenterSockets().length > 0) return false;
+    this.endRemote();
+    return true;
   }
 
   /** Keys of the last few presentations that ended. */
@@ -483,12 +522,13 @@ export class BoardRoom extends DurableObject<Env> {
 
   /**
    * A remote control's handshake: the key from its link, which the presenter made and
-   * which works only while their page is connected. A link from a presentation that
-   * ended is refused for good; one whose key the room has not been given yet (the
-   * presenter's page was reconnecting as the link was made), or whose presenter is
-   * momentarily away, is told to wait, and tries again.
+   * which works until they stop presenting. A link from a presentation that ended is
+   * refused for good; one whose key the room has not been given yet (the presenter's
+   * page was reconnecting as the link was made) is told to wait, and tries again. While
+   * the presenter's page is away it is let in, and told so.
    */
   private authenticateRemote(ws: WebSocket, key: string, zip: boolean): void {
+    this.endIfAbandoned();
     const expected = this.meta('remoteKey');
     const watchKey = this.meta('watchKey');
     const controls = Boolean(expected) && key === expected;
@@ -498,9 +538,6 @@ export class BoardRoom extends DurableObject<Env> {
       return this.endedKeys().includes(key)
         ? this.refuse(ws, 'ended', 'This presentation has ended')
         : this.refuse(ws, 'waiting', 'Waiting for the presenter');
-    }
-    if (this.presenterSockets().length === 0) {
-      return this.refuse(ws, 'waiting', 'Waiting for the presenter');
     }
     const user: PeerIdentity = {
       uid: `remote:${key.slice(0, 8)}`,
@@ -531,8 +568,9 @@ export class BoardRoom extends DurableObject<Env> {
     });
     this.sendJson(ws, { t: 'role', role: 'viewer', canExport: false });
     // The presenter's page answers with where the talk is.
-    for (const socket of this.presenterSockets())
-      this.sendJson(socket, { t: 'remote', action: 'hello' });
+    const presenter = this.presenterSockets();
+    if (presenter.length === 0) return this.presenterAway([ws]);
+    for (const socket of presenter) this.sendJson(socket, { t: 'remote', action: 'hello' });
   }
 
   private others(except: WebSocket | null): WebSocket[] {
@@ -854,18 +892,20 @@ export class BoardRoom extends DurableObject<Env> {
           }
           const watch =
             typeof parsed.watch === 'string' && REMOTE_KEY.test(parsed.watch) ? parsed.watch : '';
-          if (this.meta('remoteKey') !== parsed.key || (this.meta('watchKey') ?? '') !== watch) {
-            this.endRemote('ended', 'This presentation has ended', false);
-          }
+          if (this.meta('remoteKey') !== parsed.key) this.endKey('remoteKey');
+          if ((this.meta('watchKey') ?? '') !== watch) this.endKey('watchKey');
           this.setMeta('remoteKey', parsed.key);
           this.setMeta('watchKey', watch);
           this.setMeta('remoteUid', user.uid);
           this.setMeta('remoteTab', tab ?? '');
+          this.sql.exec("DELETE FROM meta WHERE key = 'remoteAway'");
+          // Remotes that waited for this page: it tells them where the talk is.
+          if (this.remotes().length > 0) this.sendJson(ws, { t: 'remote', action: 'hello' });
           return;
         }
         case 'remote-close': {
           if (!atLeast(role, 'coowner') || this.meta('remoteUid') !== user.uid) return;
-          return this.endRemote('ended', 'This presentation has ended', true);
+          return this.endRemote();
         }
         case 'remote-state': {
           if (!this.presenterSockets().includes(ws)) return;
@@ -1040,7 +1080,8 @@ export class BoardRoom extends DurableObject<Env> {
     // A page closing may be the last thing this room hears for a while.
     this.flush();
     const { session, user, remote } = this.attachment(ws);
-    const wasPresenter = this.presenterSockets().includes(ws);
+    // Closing, it is no longer among the open ones: told by what it carries.
+    const wasPresenter = this.isPresenter(ws);
     this.assemblers.delete(session);
     this.buckets.delete(session);
     try {
@@ -1050,9 +1091,7 @@ export class BoardRoom extends DurableObject<Env> {
     }
     if (!user || remote) return;
     for (const other of this.others(ws)) this.sendJson(other, { t: 'leave', session });
-    // The presenter's page has gone: remotes wait (and try again) until it is back.
-    if (wasPresenter && this.presenterSockets().length === 0) {
-      this.endRemote('waiting', 'Waiting for the presenter', false);
-    }
+    // The presenter's page has gone, perhaps for a moment: remotes stay, and wait.
+    if (wasPresenter && this.presenterSockets().length === 0) this.presenterAway(this.remotes());
   }
 }

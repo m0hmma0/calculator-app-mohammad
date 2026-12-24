@@ -141,3 +141,21 @@
   font-size: 13px;
   line-height: 1.45;
 }
+
+.off {
+  align-self: center;
+  min-height: 36px;
+  border: 0;
+  background: none;
+  color: #c92a2a;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.button[aria-pressed='true'],
+.icon[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}

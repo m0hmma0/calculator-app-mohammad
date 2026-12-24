@@ -59,6 +59,8 @@ export type ToRemote =
 export const remoteChannelName = (key: string) => `sabboura-remote-${key}`;
 
 interface RemoteStore {
+  /** The remote control is on: its link has been shown, and not turned off since. */
+  on: boolean;
   /** The remote control's link while it works, or null. */
   url: string | null;
   /** The slides-only link (26 November): the audience window on any device. */
@@ -67,17 +69,36 @@ interface RemoteStore {
   local: boolean;
 }
 
-export const useRemote = create<RemoteStore>(() => ({ url: null, watchUrl: null, local: false }));
+export const useRemote = create<RemoteStore>(() => ({
+  on: false,
+  url: null,
+  watchUrl: null,
+  local: false,
+}));
 
 let room: RoomConnection | null = null;
 let key: string | null = null;
 let watchKey: string | null = null;
 let stops: Array<() => void> = [];
+/** The signed-out board's channel for the remote control. */
+let stopControls: (() => void) | null = null;
 
 /** The board's live connection, while there is one; the remote needs it. */
 export function setRemoteRoom(connection: RoomConnection | null): void {
   room = connection;
 }
+
+export const hasRoom = (): boolean => room !== null;
+
+/** Both links' keys, for a page loaded afresh to carry on with. */
+export interface LinkKeys {
+  remote: string;
+  watch: string;
+  on: boolean;
+}
+
+export const linkKeys = (): LinkKeys | null =>
+  key && watchKey ? { remote: key, watch: watchKey, on: useRemote.getState().on } : null;
 
 function newKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(18));
@@ -108,6 +129,7 @@ function panel(): RemotePanel {
   return {
     // It records its audience window, which a phone does not have.
     canRecord: canRecordHere() && !isTouchDevice(),
+    away: isTouchDevice() && document.visibilityState === 'hidden',
     audience: audience || here,
     camera: camera.stream !== null,
     mic: camera.mic !== null,
@@ -149,6 +171,13 @@ function watchState(send: () => void, controls: boolean): () => void {
     }, PANEL_EVERY_MS);
   };
   if (controls) tellNotice = later;
+  // At once: a phone may put this page to sleep a moment after hiding it.
+  const onVisibility = () => {
+    if (!controls || key() === last) return;
+    last = key();
+    send();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   const unsubscribe = [
     usePresentation.subscribe((now, before) => {
       if (now.frame !== before.frame || now.audienceSince !== before.audienceSince) send();
@@ -160,6 +189,7 @@ function watchState(send: () => void, controls: boolean): () => void {
   ];
   return () => {
     if (timer) clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
     for (const stop of unsubscribe) stop();
   };
 }
@@ -243,7 +273,29 @@ function act(action: RemoteAction): void {
 /** The remote control's link (both links are made together, once per presentation). */
 export function openRemote(): string {
   openLinks();
+  useRemote.setState({ on: true });
   return useRemote.getState().url!;
+}
+
+/**
+ * Turns the remote control off, by moving on to a new key nobody has been given: every
+ * device holding the old link is let go. The slides link carries on.
+ */
+export function turnOffRemote(): void {
+  if (!key) return;
+  key = newKey();
+  if (room) room.send({ t: 'remote-open', key, watch: watchKey ?? undefined });
+  else {
+    stopControls?.();
+    stopControls = channelFor(key, true);
+  }
+  useRemote.setState({ on: false, url: linkUrl('remote', key) });
+}
+
+/** The same links again, after the page was loaded afresh. */
+export function resumeLinks(keys: LinkKeys): void {
+  openLinks(keys);
+  useRemote.setState({ on: keys.on });
 }
 
 /** The slides-only link. */
@@ -272,6 +324,9 @@ function channelFor(linkKey: string, controls: boolean): () => void {
       if (command) perform(command);
     }
   };
+  // Tabs still open from before this page was loaded afresh hear of it at once.
+  post({ t: 'doc', update: Y.encodeStateAsUpdate(doc) });
+  post({ t: 'state', state: state(controls) });
   const stopState = watchState(() => post({ t: 'state', state: state(controls) }), controls);
   // A slides link plays the presenter's files along, and shows the laser.
   const stopMedia = controls ? () => {} : watchMedia((media) => post({ t: 'media', media }));
@@ -286,15 +341,15 @@ function channelFor(linkKey: string, controls: boolean): () => void {
   };
 }
 
-function openLinks(): void {
+function openLinks(keys?: LinkKeys): void {
   if (key && watchKey) {
     // Told again each time a link is shown: a first telling sent while the page was
     // reconnecting would otherwise be lost, and the links would wait for ever.
     room?.send({ t: 'remote-open', key, watch: watchKey });
     return;
   }
-  key = newKey();
-  watchKey = newKey();
+  key = keys?.remote ?? newKey();
+  watchKey = keys?.watch ?? newKey();
   const remoteKey = key;
   const slidesKey = watchKey;
 
@@ -304,8 +359,10 @@ function openLinks(): void {
     stops.push(watchMedia((media) => connection.send({ t: 'remote-media', media })));
     const sendState = () => connection.send({ t: 'remote-state', state: state() });
     stops.push(watchState(sendState, true));
+    if (keys) sendState();
   } else {
-    stops.push(channelFor(slidesKey, false), channelFor(remoteKey, true));
+    stops.push(channelFor(slidesKey, false));
+    stopControls = channelFor(remoteKey, true);
   }
 
   useRemote.setState({
@@ -322,11 +379,13 @@ export function closeRemote(): void {
   if (room) room.watched = false;
   for (const stop of stops) stop();
   stops = [];
+  stopControls?.();
+  stopControls = null;
   notice = null;
   tellNotice = () => {};
   key = null;
   watchKey = null;
-  useRemote.setState({ url: null, watchUrl: null });
+  useRemote.setState({ on: false, url: null, watchUrl: null });
 }
 
 /**

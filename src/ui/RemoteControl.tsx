@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
-import { openRemote, openWatchLink, useRemote } from '@/workshop/remote';
+import { openRemote, openWatchLink, turnOffRemote, useRemote } from '@/workshop/remote';
 import styles from './RemoteControl.module.css';
 
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -13,12 +13,14 @@ const keepFocus = (event: { preventDefault: () => void }) => event.preventDefaul
 export function RemoteControlButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const remote = useRemote((state) => state.url);
+  const on = useRemote((state) => state.on);
   return (
     <>
       <button
         type="button"
         className={compact ? styles.icon : `${styles.button} ${styles.pane}`}
         aria-label="Remote control"
+        aria-pressed={on}
         title="Control the slides from a phone or another tab"
         data-testid="remote-open"
         onMouseDown={keepFocus}
@@ -34,10 +36,14 @@ export function RemoteControlButton({ compact = false }: { compact?: boolean }) 
         <LinkDialog
           title="Remote control"
           lead="Open this on a phone, or in another tab, to run the presentation from there: the slides, your notes, the camera, the laser, stamps and celebrations."
-          small="Keep this link to yourself: until you stop presenting, anyone with it can move the slides, read the notes, and turn your camera and microphone on or off. Then it stops working."
+          small="Keep this link to yourself: until you stop presenting, anyone with it can move the slides, read the notes, and turn your camera and microphone on or off. It keeps working if you leave Sabboura for another app, for up to two hours."
           url={remote}
           testPrefix="remote"
           onClose={() => setOpen(false)}
+          onTurnOff={() => {
+            turnOffRemote();
+            setOpen(false);
+          }}
         />
       ) : null}
     </>
@@ -90,6 +96,7 @@ function LinkDialog({
   url,
   testPrefix,
   onClose,
+  onTurnOff,
 }: {
   title: string;
   lead: string;
@@ -97,6 +104,7 @@ function LinkDialog({
   url: string | null;
   testPrefix: string;
   onClose: () => void;
+  onTurnOff?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const local = useRemote((state) => state.local);
@@ -152,6 +160,16 @@ function LinkDialog({
         >
           Done
         </button>
+        {onTurnOff ? (
+          <button
+            type="button"
+            className={styles.off}
+            data-testid={`${testPrefix}-off`}
+            onClick={onTurnOff}
+          >
+            Turn off the remote control
+          </button>
+        ) : null}
       </div>
     </div>
   );

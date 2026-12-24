@@ -542,3 +542,30 @@ of the size can be a moment old. The laser is on when the remote opens, and whil
 on the camera cannot be dragged or sized on that device. Main switches are the accent
 colour, the ones inside them teal (`--sub`). Asked about and turned down: anything about
 the black bars beside a slide that is not the phone's shape.
+
+The camera's view on a phone (24 December, asked for: it looked zoomed in beside a
+screen recorder's). A phone's camera sees 4:3; asking for widescreen cut its edges off,
+and the circle cut again. Touch devices now ask for a 4:3 picture as the camera makes it
+(`WHOLE_VIEW` in `src/recording/camera.ts`), and take widescreen if there is none.
+Computers still ask for widescreen, which is all a webcam sees.
+
+A remote and a camera that live through leaving for another app (24 December, asked for:
+"reliable and stable"). A phone stops a page's camera, may drop its connection, and when
+short of memory throws the page away.
+
+- Camera: `useCamera.on` is what is wanted, `stream` what there is. On a touch device it
+  is always started afresh on return (`restoreCamera`, retrying while another app still
+  holds it), and anywhere when its track ends by itself.
+- Room: remotes are no longer let go when the presenter's page drops; they are told
+  (`remote-away`) and stay. The room had also never noticed that page leaving: a closing
+  socket is not among the open ones (`isPresenter`). The links are kept two hours without
+  the presenter (`REMOTE_KEPT_MS`, `remoteAway`, the alarm), so in that time they still
+  show the board if the page was closed without End.
+- Page thrown away: `src/workshop/resume.ts` keeps the slide, the links' keys, the
+  audience view and the camera in sessionStorage, and carries on after a reload within
+  two hours (on a computer, only if a link had been opened). End forgets it.
+- The remote: its controls stay up with a strip saying what is wrong, disabled while
+  presses would be lost or pile up (`panel.away`, sent as the phone hides the page), and
+  "No answer" when a slide press gets none. It keeps its own screen on (`wakeLock.ts`),
+  as presenting on a phone does. A connection lost in the background is retried at once
+  on return. The Remote control button's dialog turns it off alone (a new key).

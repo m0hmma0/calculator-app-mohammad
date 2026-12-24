@@ -51,6 +51,20 @@
   color: var(--text-muted);
 }
 
+.pause {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: #fff4d6;
+  color: #5c4400;
+  font-size: 14px;
+}
+
+.stage[inert] {
+  opacity: 0.55;
+}
+
 .stage {
   flex: 1 1 auto;
   min-height: 0;

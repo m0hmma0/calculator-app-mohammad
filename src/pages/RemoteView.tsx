@@ -6,6 +6,7 @@ import { silenceEffects } from '@/fun/effects';
 import { openAudienceDocument, useBoardStore } from '@/state/boardStore';
 import { useNotesScroll } from '@/workshop/notesScroll';
 import { framesInOrder } from '@/workshop/presentation';
+import { keepAwake, letSleep } from '@/workshop/wakeLock';
 import { slidePlayers } from '@/workshop/slideMedia';
 import { remoteChannelName, type FromRemote, type ToRemote } from '@/workshop/remote';
 import type { RemoteAction, RemoteState } from '@shared/collab';
@@ -14,6 +15,9 @@ import { EndButton, PartToggles, RemoteExtras, RemoteMedia, useParts } from '@/u
 import { RemoteSlide, type RemoteMode } from '@/ui/RemoteSlide';
 import { SlidePicture } from '@/ui/SlidePicture';
 import styles from './RemoteView.module.css';
+
+/** A press is answered in a moment; longer than this, the strip says so. */
+const ANSWER_MS = 2500;
 
 type Status = 'connecting' | 'waiting' | 'live' | 'ended';
 
@@ -37,6 +41,13 @@ const clock = (ms: number) => {
 export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId: string | null }) {
   const [status, setStatus] = useState<Status>('connecting');
   const [state, setState] = useState<RemoteState>({ frame: null, since: null });
+  /** This device's own line to the room is up. */
+  const [linked, setLinked] = useState(true);
+  /** The presenter's page is not connected just now. */
+  const [away, setAway] = useState(false);
+  /** A slide was asked for and nothing has been heard since. */
+  const [silent, setSilent] = useState(false);
+  const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const send = useRef<(action: RemoteAction) => void>(() => {});
   const order = useRef<(command: RemoteCommand) => void>(() => {});
   // The laser is out from the start, as in presenter view; stamps take over from it, or
@@ -66,15 +77,18 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         boardId,
         {
           status: (next) => {
+            // The controls stay up through a break: only a strip says so.
+            setLinked(next === 'connected');
             if (next === 'refused') setStatus('ended');
-            else if (next !== 'connected') {
-              setStatus((current) => (current === 'ended' ? current : 'connecting'));
-            }
           },
           message: (message) => {
             if (message.t === 'remote-state') {
               setState(message.state);
+              setAway(false);
               setStatus('live');
+            } else if (message.t === 'remote-away') {
+              setAway(true);
+              setStatus((current) => (current === 'live' ? current : 'waiting'));
             } else if (message.t === 'error' && message.code === 'waiting') {
               setStatus('waiting');
             } else if (
@@ -119,18 +133,51 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
     };
   }, [remoteKey, boardId]);
 
+  // Any word from the presenter is an answer.
+  const [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    setAnswered(state);
+    setSilent(false);
+  }
+  useEffect(() => {
+    if (answer.current) clearTimeout(answer.current);
+    answer.current = null;
+  }, [state]);
+
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
 
+  // A phone that sleeps drops the connection; it is a remote control, so it stays on.
+  const live = status === 'live';
+  useEffect(() => {
+    if (!live) return;
+    keepAwake('remote');
+    return () => letSleep('remote');
+  }, [live]);
+
   const frames = framesInOrder(elements);
   const index = frames.findIndex((frame) => frame.id === state.frame);
   const frame = index === -1 ? null : frames[index]!;
   const next = index === -1 ? null : (frames[index + 1] ?? null);
-  const press = (action: RemoteAction) => send.current(action);
+  const press = (action: RemoteAction) => {
+    send.current(action);
+    // The room may not know yet that the presenter's phone has dropped off its network.
+    const wanted = index + (action === 'next' ? 1 : -1);
+    if (wanted < 0 || wanted >= frames.length) return;
+    answer.current ??= setTimeout(() => {
+      answer.current = null;
+      setSilent(true);
+    }, ANSWER_MS);
+  };
   const command = useCallback((next: RemoteCommand) => order.current(next), []);
   const panel = state.panel ?? null;
+  const pause = !linked
+    ? 'Reconnecting…'
+    : away || panel?.away
+      ? 'Sabboura is not on the presenting device’s screen. Open it there to carry on.'
+      : null;
 
   if (status !== 'live' || !frame) {
     return (
@@ -165,6 +212,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
               role="switch"
               aria-checked={panel.audience}
               className={styles.pill}
+              disabled={pause !== null}
               data-testid="remote-audience"
               onClick={() => command({ do: 'audience', on: !panel.audience })}
             >
@@ -175,7 +223,15 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         ) : null}
       </header>
 
-      <section className={styles.stage}>
+      {pause || silent ? (
+        <p className={styles.pause} role="status" data-testid="remote-paused">
+          {pause ??
+            'No answer from the presenting device. Check that Sabboura is open and online there.'}
+        </p>
+      ) : null}
+
+      {/* A press now would be lost, or arrive all at once later. */}
+      <section className={styles.stage} inert={pause !== null}>
         <RemoteSlide
           frame={frame}
           elements={elements}
@@ -229,7 +285,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         <button
           type="button"
           className={styles.step}
-          disabled={index <= 0}
+          disabled={index <= 0 || pause !== null}
           data-testid="remote-previous"
           onClick={() => press('previous')}
         >
@@ -238,7 +294,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         <button
           type="button"
           className={`${styles.step} ${styles.forward}`}
-          disabled={index >= frames.length - 1}
+          disabled={index >= frames.length - 1 || pause !== null}
           data-testid="remote-next-button"
           onClick={() => press('next')}
         >

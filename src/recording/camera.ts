@@ -129,7 +129,9 @@ function load(): CameraLayout {
 
 interface CameraStore {
   layout: CameraLayout;
-  /** The camera, while it is on (presenter view's Camera switch). */
+  /** The camera is wanted: on, being asked for, or to be started again on return. */
+  on: boolean;
+  /** Its picture, once there is one (presenter view's Camera switch). */
   stream: MediaStream | null;
   /** The microphone, while it is on. */
   mic: MediaStream | null;
@@ -141,6 +143,7 @@ interface CameraStore {
 
 export const useCamera = create<CameraStore>(() => ({
   layout: typeof localStorage === 'undefined' ? DEFAULT_LAYOUT : load(),
+  on: false,
   stream: null,
   mic: null,
   slideSound: true,
@@ -183,30 +186,99 @@ const reason = (error: unknown, what: string) =>
 /** Moves on when the devices are let go, so one still being asked for is let go too. */
 let released = 0;
 
+/** The presenter's own face: a phone's front camera. */
+const WIDESCREEN: MediaTrackConstraints = {
+  facingMode: 'user',
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30 },
+};
+
+/**
+ * A phone's camera sees 4:3, and its widescreen picture is that with the edges cut off.
+ * `resizeMode: none` keeps the browser from cutting a wider picture down to 4:3 itself.
+ */
+const WHOLE_VIEW: MediaTrackConstraints & { resizeMode: ConstrainDOMString } = {
+  ...WIDESCREEN,
+  height: { ideal: 960 },
+  aspectRatio: { min: 1.3, max: 1.36 },
+  resizeMode: { exact: 'none' },
+};
+
+const onPhone = () => window.matchMedia?.('(pointer: coarse)').matches === true;
+
+/** The camera, seeing as much as it can: a computer's is widescreen to begin with. */
+async function openCamera(): Promise<MediaStream> {
+  if (onPhone()) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: WHOLE_VIEW, audio: false });
+    } catch (error) {
+      // No such picture from this camera: whatever it has. Anything else is a real refusal.
+      if ((error as { name?: string }).name !== 'OverconstrainedError') throw error;
+    }
+  }
+  return navigator.mediaDevices.getUserMedia({ video: WIDESCREEN, audio: false });
+}
+
+/** Moves on each time the camera is asked for or let go: only the latest ask counts. */
+let turn = 0;
+/** Another app may take a moment to let the camera go. */
+const RETRY_MS = [0, 400, 1200, 3000, 6000];
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** Turns the camera on or off. */
 export async function setCameraOn(on: boolean): Promise<void> {
+  turn += 1;
   stopAll(useCamera.getState().stream);
-  useCamera.setState({ stream: null, problem: null });
-  if (!on) return;
-  const asked = released;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      // The presenter's own face: a phone's front camera.
-      video: {
-        facingMode: 'user',
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-        frameRate: { ideal: 30 },
-      },
-      audio: false,
-    });
-    if (asked !== released) return stopAll(stream);
-    // Asked for twice before it came: only the newer is kept.
-    stopAll(useCamera.getState().stream);
-    useCamera.setState({ stream });
-  } catch (error) {
-    useCamera.setState({ problem: reason(error, 'camera') });
+  useCamera.setState({ on, stream: null, problem: null });
+  if (on) await acquire(turn, [0]);
+}
+
+/**
+ * Asks for the camera anew, keeping the last picture up until it comes: the page is
+ * back from another app, or the camera stopped by itself.
+ */
+export async function restoreCamera(): Promise<void> {
+  turn += 1;
+  // Let go first: asking again while holding it would give the same stopped picture.
+  stopAll(useCamera.getState().stream);
+  useCamera.setState({ on: true, problem: null });
+  await acquire(turn, RETRY_MS);
+}
+
+async function acquire(mine: number, tries: readonly number[]): Promise<void> {
+  let failure: unknown = null;
+  for (const delay of tries) {
+    if (delay) await wait(delay);
+    if (mine !== turn) return;
+    // A phone gives a page behind another app no camera: it is asked for on return.
+    if (onPhone() && document.visibilityState === 'hidden') return;
+    try {
+      const stream = await openCamera();
+      if (mine !== turn) return stopAll(stream);
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        // Not by us (that says nothing): unplugged, or taken by another app.
+        if (mine === turn) void restoreCamera();
+      });
+      return useCamera.setState({ stream, problem: null });
+    } catch (error) {
+      failure = error;
+      const { name } = error as { name?: string };
+      if (name === 'NotAllowedError' || name === 'NotFoundError') break;
+    }
   }
+  if (mine !== turn) return;
+  useCamera.setState({ on: false, stream: null, problem: reason(failure, 'camera') });
+}
+
+if (typeof document !== 'undefined') {
+  // A phone stops a page's camera while another app is in front, and does not always
+  // say so: on the way back it is started afresh.
+  document.addEventListener('visibilitychange', () => {
+    const { on } = useCamera.getState();
+    if (document.visibilityState === 'visible' && on && onPhone()) void restoreCamera();
+  });
 }
 
 /** Turns the microphone on or off. It is never played back here, only recorded. */
@@ -231,8 +303,9 @@ export async function setMicOn(on: boolean): Promise<void> {
 /** Presenter view is over: the camera and microphone go off. */
 export function releaseDevices(): void {
   released += 1;
+  turn += 1;
   const { stream, mic } = useCamera.getState();
   stopAll(stream);
   stopAll(mic);
-  useCamera.setState({ stream: null, mic: null, problem: null });
+  useCamera.setState({ on: false, stream: null, mic: null, problem: null });
 }

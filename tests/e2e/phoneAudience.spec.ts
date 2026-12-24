@@ -68,6 +68,12 @@ test.describe('on a phone', () => {
     const camera = page.getByTestId('presenter-camera');
     await expect(camera).toBeVisible();
     await expect(page.getByTestId('presenter-camera-size')).toBeHidden();
+    // The whole of what a phone's camera sees, not its widescreen picture (4:3).
+    const shape = () =>
+      camera
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => video.videoWidth / video.videoHeight);
+    await expect.poll(shape).toBeCloseTo(4 / 3, 2);
     // Where it starts: the middle of the foot of the slide.
     const place = (await camera.boundingBox())!;
     expect(place.x + place.width / 2).toBeCloseTo(195, 0);
@@ -122,6 +128,95 @@ test.describe('on a phone', () => {
     await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
     await page.evaluate(() => history.back());
     await expect(page.getByTestId('presenter-notes')).toBeVisible();
+  });
+
+  // Asked for on 24 December: "I want this to be reliable".
+  test('the camera starts again by itself after another app, or if it is taken', async ({
+    page,
+  }) => {
+    await present(page);
+    await page.getByTestId('presenter-show-record').click();
+    await page.getByTestId('record-camera').click();
+    const video = page.getByTestId('presenter-camera').locator('video');
+    const picture = () =>
+      video.evaluate((node: HTMLVideoElement) => {
+        const track = (node.srcObject as MediaStream).getVideoTracks()[0]!;
+        return { id: track.id, live: track.readyState === 'live' && !node.paused };
+      });
+    await expect.poll(async () => (await picture()).live).toBe(true);
+    const first = (await picture()).id;
+
+    const show = (value: string) =>
+      page.evaluate((now) => {
+        Object.defineProperty(document, 'visibilityState', { value: now, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, value);
+    await show('hidden');
+    // The phone stops it, and the first try on the way back finds it still in use.
+    await video.evaluate((node: HTMLVideoElement) => {
+      (node.srcObject as MediaStream).getVideoTracks()[0]!.stop();
+      const devices = navigator.mediaDevices;
+      const real = devices.getUserMedia.bind(devices);
+      let refused = false;
+      devices.getUserMedia = (wanted) => {
+        if (refused) return real(wanted);
+        refused = true;
+        return Promise.reject(new DOMException('In use', 'NotReadableError'));
+      };
+    });
+    await show('visible');
+    await expect.poll(async () => (await picture()).id).not.toBe(first);
+    await expect.poll(async () => (await picture()).live).toBe(true);
+
+    // Taken while the page is in front.
+    const second = (await picture()).id;
+    await video.evaluate((node: HTMLVideoElement) => {
+      const track = (node.srcObject as MediaStream).getVideoTracks()[0]!;
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+    await expect.poll(async () => (await picture()).id).not.toBe(second);
+
+    // Off is off, whatever comes and goes.
+    await page.getByTestId('record-camera').click();
+    await show('hidden');
+    await show('visible');
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId('presenter-camera')).toHaveCount(0);
+  });
+
+  test('a page the phone threw away carries on, and so does its remote', async ({ page }) => {
+    await present(page);
+    const remote = await openRemote(page);
+    await remote.getByTestId('remote-next-button').click();
+    await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 2 of 2/);
+    await remote.getByTestId('remote-show-record').click();
+    await remote.getByTestId('remote-record-camera').click();
+    await remote.getByTestId('remote-audience').click();
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await expect(page.getByTestId('presenter-camera')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('presenter-camera')).toBeVisible();
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
+    await remote.getByTestId('remote-previous').click();
+    await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 1 of 2/);
+    await page.evaluate(() => history.back());
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+
+    // Turned off, the old link is dead; the presentation goes on, and a new link works.
+    await page.getByTestId('remote-open').click();
+    await page.getByTestId('remote-off').click();
+    await expect(remote.getByTestId('remote-status')).toHaveText(/has ended/);
+    await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+    await openRemote(page).then((again) => again.close());
+
+    // Ended, it stays ended.
+    await page.getByTestId('present-stop').click();
+    await page.reload();
+    await expect(page.getByTestId('board-canvas')).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('presenter-notes')).toHaveCount(0);
   });
 
   test('the remote opens the audience view, and works the camera in it', async ({ page }) => {
@@ -206,6 +301,29 @@ test.describe('on a phone', () => {
     await remote.getByTestId('remote-record-camera').click();
     await expect(camera).toHaveCount(0);
   });
+});
+
+test('a phone whose camera has no 4:3 picture still gets a camera', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    permissions: ['camera'],
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    const real = devices.getUserMedia.bind(devices);
+    devices.getUserMedia = (wanted) =>
+      (wanted?.video as MediaTrackConstraints).aspectRatio
+        ? Promise.reject(new OverconstrainedError('aspectRatio'))
+        : real(wanted);
+  });
+  await present(page);
+  await page.getByTestId('presenter-show-record').click();
+  await page.getByTestId('record-camera').click();
+  await expect(page.getByTestId('presenter-camera')).toBeVisible();
+  await context.close();
 });
 
 test('on a computer Audience is still a window of its own', async ({ page }) => {

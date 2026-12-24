@@ -10,8 +10,9 @@ import { keysBetween } from '@/model/zorder';
 import { setViewportGuard, useBoardStore } from '@/state/boardStore';
 import { releaseDevices } from '@/recording/camera';
 import { closeAudienceWindow } from './audience';
-import { closeHere } from './audienceHere';
+import { closeHere, isTouchDevice } from './audienceHere';
 import { closeRemote } from './remote';
+import { keepAwake, letSleep } from './wakeLock';
 
 /** Margin around a frame in presentation, in screen pixels. */
 export const PRESENT_PADDING = 24;
@@ -274,20 +275,25 @@ let stopWatching: (() => void) | null = null;
 
 /**
  * Starts presenting: from the selected frame, or the one holding what is selected
- * (`selectedFrame`), otherwise from the first frame.
+ * (`selectedFrame`), otherwise from the first frame. `resume` carries on one whose page
+ * was loaded afresh (`resume.ts`).
  */
-export function startPresentation(): boolean {
+export function startPresentation(resume?: { frame: string; startedAt: number }): boolean {
   if (usePresentation.getState().presenting) return true;
   const { elements, selection } = useBoardStore.getState();
   const frames = framesInOrder(elements);
   if (frames.length === 0) return false;
-  const first = selectedFrame(elements, selection) ?? frames[0]!;
+  const first =
+    frames.find((frame) => frame.id === resume?.frame) ??
+    selectedFrame(elements, selection) ??
+    frames[0]!;
   document.documentElement.dataset.presenting = '';
   // Presenting is spotlighting: everyone else on the board follows along.
   usePresence.setState({ spotlight: true, following: null });
   useBoardStore.getState().clearSelection();
   useBoardStore.getState().setTool('laser');
-  usePresentation.setState({ presenting: true, startedAt: Date.now() });
+  usePresentation.setState({ presenting: true, startedAt: resume?.startedAt ?? Date.now() });
+  if (isTouchDevice()) keepAwake('presenting');
   setViewportGuard(guardSlide);
   show(first.id);
   // The chrome goes away, so the stage grows; the frame is refitted to the new size.
@@ -320,6 +326,7 @@ export function stopPresentation(): void {
   // On without an audience window too, so not left to its closing.
   releaseDevices();
   closeRemote();
+  letSleep('presenting');
   setViewportGuard(null);
   delete document.documentElement.dataset.presenting;
   usePresentation.setState({

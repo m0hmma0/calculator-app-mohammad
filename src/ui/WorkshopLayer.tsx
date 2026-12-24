@@ -4,6 +4,7 @@ import { useHistory } from '@/collab/history';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { useBoardStore } from '@/state/boardStore';
 import { openAudience } from '@/workshop/audienceHere';
+import { startResuming } from '@/workshop/resume';
 import { toggleSlideMedia } from '@/workshop/slideMedia';
 import {
   framesInOrder,
@@ -301,6 +302,7 @@ function SlideArrows() {
 }
 
 export function WorkshopLayer() {
+  useEffect(startResuming, []);
   usePresentingKeys();
   return (
     <div className={styles.layer} data-hud>

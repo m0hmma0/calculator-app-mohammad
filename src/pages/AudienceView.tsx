@@ -217,7 +217,11 @@ export function AudienceView({
                   : [],
               );
             } else if (message.t === 'remote-state') show(message.state.frame);
-            else if (message.t === 'error' && message.code === 'waiting') setLinkStatus('waiting');
+            else if (message.t === 'remote-away') {
+              // The slide on show stays up while the presenter's page is away.
+              setLinkStatus((now) => (now === 'live' ? now : 'waiting'));
+            } else if (message.t === 'error' && message.code === 'waiting')
+              setLinkStatus('waiting');
             else if (
               message.t === 'error' &&
               (message.code === 'ended' || message.code === 'unauthorised')

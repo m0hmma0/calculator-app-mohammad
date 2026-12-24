@@ -60,7 +60,6 @@ function openHere(): void {
     });
     usePresentation.setState({ here: true });
     pushEntry();
-    void keepAwake();
   }
   fillScreen();
 }
@@ -69,7 +68,6 @@ export function closeHere(): void {
   if (!usePresentation.getState().here) return;
   delete document.documentElement.dataset.audienceHere;
   usePresentation.setState({ here: false });
-  letSleep();
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   if (entry) {
     entry = false;
@@ -87,26 +85,12 @@ export function fillScreen(): void {
   });
 }
 
-/** The screen stays on: a phone that sleeps mid-lesson ends the recording. */
-let lock: WakeLockSentinel | null = null;
-
-async function keepAwake(): Promise<void> {
-  if (!('wakeLock' in navigator) || lock) return;
-  try {
-    const got = await navigator.wakeLock.request('screen');
-    if (!usePresentation.getState().here || lock) return void got.release();
-    lock = got;
-    got.addEventListener('release', () => {
-      if (lock === got) lock = null;
-    });
-  } catch {
-    // Refused (a low battery, say): the phone's own timing stands.
-  }
-}
-
-function letSleep(): void {
-  void lock?.release().catch(() => {});
-  lock = null;
+/** After the page was loaded afresh: as it was, less the full screen, which wants a tap. */
+export function resumeHere(): void {
+  // The step this view put on the history is still there.
+  const state = history.state as { sabbouraAudience?: boolean } | null;
+  if (state?.sabbouraAudience) entry = true;
+  openHere();
 }
 
 /** Leaving full screen this close to the page being hidden is the phone, not Back. */
@@ -129,8 +113,6 @@ if (typeof window !== 'undefined') {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') hiddenAt = performance.now();
-    // The browser drops the lock with the page; it is asked for again on the way back.
-    else if (usePresentation.getState().here) void keepAwake();
   });
 
   // In full screen, Android's Back leaves full screen and says nothing else: that is

@@ -39,6 +39,8 @@ export type RecordingName = 'idle' | 'starting' | 'recording' | 'paused' | 'fini
 export interface RemotePanel {
   /** That page can record a tab (Chrome or Edge on a computer): a phone cannot. */
   canRecord: boolean;
+  /** A phone showing another app: it may be asleep to all this until it is back. */
+  away: boolean;
   audience: boolean;
   camera: boolean;
   mic: boolean;
@@ -149,6 +151,7 @@ export function cleanPanel(raw: unknown): RemotePanel | null {
   const layout = cleanLayout(value.layout);
   return {
     canRecord: value.canRecord === true,
+    away: value.away === true,
     audience: value.audience === true,
     camera: value.camera === true,
     mic: value.mic === true,

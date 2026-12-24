@@ -298,6 +298,8 @@ export type ServerMessage =
   | { t: 'remote-do'; command: RemoteCommand }
   /** To a remote: where the talk is. */
   | { t: 'remote-state'; state: RemoteState }
+  /** To a remote: the presenter's page is not connected just now; it stays and waits. */
+  | { t: 'remote-away' }
   /** To a slides link: the presenter's file, to play, pause or move to match. */
   | { t: 'remote-media'; media: RemoteMedia }
   | {

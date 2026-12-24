@@ -63,6 +63,7 @@ describe('what a remote control is told', () => {
   it('fills in what is missing and drops what is not listed', () => {
     expect(cleanPanel({ camera: true, recording: 'exploding', secret: 1 })).toEqual({
       canRecord: false,
+      away: false,
       audience: false,
       camera: true,
       mic: false,

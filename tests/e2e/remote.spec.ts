@@ -335,3 +335,114 @@ test('the remote points the laser, stamps, celebrates and ends the presentation'
   await presenterContext.close();
   await phoneContext.close();
 });
+
+// Asked for on 24 December: leaving for another app, on either phone, must not lose it.
+test('the remote lives through either phone dropping out, and the presenter’s page reloading', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const phoneLike = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const presenterContext = await browser.newContext(phoneLike);
+  const page = await presenterContext.newPage();
+  await signIn(page, newAccount('remote-steady'));
+  await createBoard(page);
+  await drag(page, 'KeyF', [60, 300], [340, 440]);
+  await drag(page, 'KeyF', [60, 480], [340, 620]);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  await page.getByTestId('present-start').click();
+  await page.getByTestId('remote-open').click();
+  const link = await page.getByTestId('remote-link').inputValue();
+  await page.getByTestId('remote-done').click();
+  await page.getByTestId('watch-link-open').click();
+  const watch = await page.getByTestId('watch-link-link').inputValue();
+  await page.getByTestId('watch-link-done').click();
+
+  const phoneContext = await browser.newContext(phoneLike);
+  const phone = await phoneContext.newPage();
+  await phone.goto(link);
+  const screen = await phoneContext.newPage();
+  await screen.goto(watch);
+  await expect(screen.getByTestId('audience')).not.toHaveAttribute('data-frame', '');
+  const where = phone.getByTestId('remote-slide');
+  const paused = phone.getByTestId('remote-paused');
+  await expect(where).toHaveText(/Slide 1 of 2/);
+
+  // The presenting phone shows another app: said at once, and the buttons wait.
+  const show = (value: string) =>
+    page.evaluate((now) => {
+      Object.defineProperty(document, 'visibilityState', { value: now, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, value);
+  await show('hidden');
+  await expect(paused).toHaveText(/not on the presenting device/);
+  await expect(phone.getByTestId('remote-next-button')).toBeDisabled();
+  await show('visible');
+  await expect(paused).toHaveCount(0);
+
+  // It takes a press and says nothing (a line that died quietly): the remote says so.
+  await page.evaluate(() => {
+    const real = WebSocket.prototype.send;
+    WebSocket.prototype.send = () => {};
+    Object.assign(window, { speakAgain: () => (WebSocket.prototype.send = real) });
+  });
+  await phone.getByTestId('remote-next-button').tap();
+  await expect(paused).toHaveText(/No answer/);
+  await page.evaluate(() => (window as unknown as { speakAgain: () => void }).speakAgain());
+  await page.keyboard.press('ArrowLeft');
+  await expect(paused).toHaveCount(0);
+
+  // It loses its line altogether.
+  await presenterContext.setOffline(true);
+  await expect(paused).toHaveText(/not on the presenting device/);
+  await expect(where).toHaveText(/Slide 1 of 2/);
+  await presenterContext.setOffline(false);
+  await expect(paused).toHaveCount(0);
+  await expect(where).toHaveText(/Slide 1 of 2/);
+
+  // Its page is gone: the remote stays as it is, and picks up when the page is back.
+  await page.goto('about:blank');
+  await expect(paused).toHaveText(/not on the presenting device/);
+  await expect(where).toHaveText(/Slide 1 of 2/);
+  // Someone opening the link meanwhile waits, and is let in when it is back.
+  const late = await phoneContext.newPage();
+  await late.goto(link);
+  await expect(late.getByTestId('remote-status')).toHaveText(/Waiting/);
+  await page.goBack();
+  await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+  await expect(paused).toHaveCount(0);
+  await expect(late.getByTestId('remote-slide')).toHaveText(/Slide 1 of 2/);
+  await phone.getByTestId('remote-next-button').tap();
+  await expect(where).toHaveText(/Slide 2 of 2/);
+
+  // The remote's own line.
+  await phoneContext.setOffline(true);
+  await expect(paused).toHaveText(/Reconnecting/);
+  await phoneContext.setOffline(false);
+  await expect(paused).toHaveCount(0);
+  await phone.getByTestId('remote-previous').tap();
+  await expect(where).toHaveText(/Slide 1 of 2/);
+  await phone.getByTestId('remote-next-button').tap();
+  await expect(where).toHaveText(/Slide 2 of 2/);
+
+  // The phone threw the presenter's page away: it comes back presenting, same link.
+  await page.reload();
+  await expect(page.getByTestId('presentation-counter')).toHaveText('2 / 2');
+  await expect(paused).toHaveCount(0);
+  await phone.getByTestId('remote-previous').tap();
+  await expect(page.getByTestId('presentation-counter')).toHaveText('1 / 2');
+  await expect(where).toHaveText(/Slide 1 of 2/);
+  await page.getByTestId('remote-open').click();
+  expect(await page.getByTestId('remote-link').inputValue()).toBe(link);
+
+  // Off: this link only. The slides link goes on, until the presentation ends.
+  await page.getByTestId('remote-off').click();
+  await expect(phone.getByTestId('remote-status')).toHaveText(/has ended/);
+  await page.keyboard.press('ArrowRight');
+  await expect(screen.getByTestId('audience-link-status')).toHaveCount(0);
+  await page.getByTestId('present-stop').click();
+  await expect(screen.getByTestId('audience-link-status')).toHaveText(/has ended/);
+
+  await presenterContext.close();
+  await phoneContext.close();
+});

@@ -49,6 +49,8 @@ const BATCH_ALONE_MS = 400;
  */
 const PING_MS = 10_000;
 const PONG_TIMEOUT_MS = 5_000;
+/** Back from another app, a dead line is found out sooner. */
+const RETURN_TIMEOUT_MS = 2_000;
 /** A connection that opens but never gets as far as "ready" is retried after this. */
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const BACKOFF_MS = [300, 1000, 2000, 4000, 8000, 15_000];
@@ -102,7 +104,7 @@ export class RoomConnection {
     this.doc.doc.on('update', this.onLocalUpdate);
     window.addEventListener('online', this.onOnline);
     window.addEventListener('offline', this.onOffline);
-    window.addEventListener('focus', this.onReturn);
+    window.addEventListener('focus', this.onFocus);
     document.addEventListener('visibilitychange', this.onReturn);
     window.addEventListener('pagehide', this.onLeave);
     this.connect();
@@ -113,7 +115,7 @@ export class RoomConnection {
     this.doc.doc.off('update', this.onLocalUpdate);
     window.removeEventListener('online', this.onOnline);
     window.removeEventListener('offline', this.onOffline);
-    window.removeEventListener('focus', this.onReturn);
+    window.removeEventListener('focus', this.onFocus);
     document.removeEventListener('visibilitychange', this.onReturn);
     window.removeEventListener('pagehide', this.onLeave);
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -332,7 +334,7 @@ export class RoomConnection {
   };
 
   /** Asks the room whether it is still there, unless a question is already out. */
-  private probe(): void {
+  private probe(timeoutMs = PONG_TIMEOUT_MS): void {
     const ws = this.ws;
     if (!ws || ws.readyState !== WebSocket.OPEN || this.pongTimer) return;
     try {
@@ -341,7 +343,7 @@ export class RoomConnection {
       this.declareDead();
       return;
     }
-    this.pongTimer = setTimeout(this.declareDead, PONG_TIMEOUT_MS);
+    this.pongTimer = setTimeout(this.declareDead, timeoutMs);
   }
 
   private clearPongTimer(): void {
@@ -363,9 +365,17 @@ export class RoomConnection {
 
   /** Coming back to the tab — or the laptop waking — is when a stale socket shows. */
   private readonly onReturn = () => {
-    if (document.visibilityState === 'visible') this.probe();
     // Hidden, perhaps to be closed: what is gathered goes now, not with the batch.
-    else this.sendBatch();
+    if (document.visibilityState !== 'visible') return this.sendBatch();
+    if (this.ws) return this.probe(RETURN_TIMEOUT_MS);
+    // Lost while away: now, rather than when the next try would have come round.
+    if (this.stopped || this.status === 'refused') return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.connect();
+  };
+
+  private readonly onFocus = () => {
+    if (document.visibilityState === 'visible') this.probe();
   };
 
   private readonly onLeave = () => this.sendBatch();

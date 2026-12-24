@@ -486,8 +486,9 @@ within it while presenting.
   clock — with big Previous and Next buttons (or a swipe), and presenter view's other
   controls: the camera (moved, sized and shaped by its outline), pausing and stopping a
   recording, playing and pausing the slide's videos and sounds (the remote itself is
-  silent), the laser, stamps, celebrations, Audience and End. No sign-in; it works only
-  while that presentation runs. On the signed-out board, only in another tab of the same
+  silent), the laser, stamps, celebrations, Audience and End. No sign-in; it works
+  until the presentation ends or it is turned off, through switching apps and back (for
+  up to two hours). On the signed-out board, only in another tab of the same
   browser.
 - **Presentation.** **Present frames**, on the controls. Frames play in their numbers' order (see
   "Presenting, frames and media" above: down each column, then the next); arrow keys, Space and Page Up/Down move, Escape
