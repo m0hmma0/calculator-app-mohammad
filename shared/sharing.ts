@@ -3,13 +3,16 @@
 /**
  * What someone may do with a board, weakest first. `answer` is a commenter who may
  * also type in placeholders — and change nothing else; the room checks every change.
+ * `remote` (24 December) sees the board and is the remote control of whoever presents
+ * it: the board opens as that, not as a board. Named people only.
  */
-export type Role = 'viewer' | 'commenter' | 'answer' | 'editor' | 'coowner' | 'owner';
+export type Role = 'remote' | 'viewer' | 'commenter' | 'answer' | 'editor' | 'coowner' | 'owner';
 export type GrantRole = Exclude<Role, 'owner'>;
 export type Audience = 'anyone' | 'signed-in' | 'domain';
 export type ResourceType = 'board' | 'folder';
 
 export const ROLE_LABEL: Record<Role, string> = {
+  remote: 'Remote control',
   viewer: 'Can view',
   commenter: 'Can comment',
   answer: 'Can answer',
@@ -161,3 +164,11 @@ export const EXPIRY_CHOICES: Array<{ label: string; minutes: number | null }> = 
   { label: '1 week', minutes: 60 * 24 * 7 },
   { label: '30 days', minutes: 60 * 24 * 30 },
 ];
+
+/** What this account could be the remote control of, now. */
+export interface RemoteTargets {
+  /** It has been given Remote control on something: worth asking again. */
+  standing: boolean;
+  /** Boards being presented; `own` ones are only offered, not taken over. */
+  boards: Array<{ id: string; title: string; since: number; own: boolean }>;
+}

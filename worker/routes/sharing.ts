@@ -6,6 +6,7 @@ import type {
   OpenBoardResponse,
   PersonGrant,
   PutLinkBody,
+  RemoteTargets,
   ResourceType,
   ShareState,
   SharedItem,
@@ -18,6 +19,7 @@ import {
   boardAccess,
   boardsUnder,
   folderAccess,
+  grantOf,
   linkAdmits,
   type ShareRow,
   type Viewer,
@@ -26,7 +28,14 @@ import type { Env } from '../env';
 import { fail, json, newId } from '../http';
 import { settingsOf } from './settings';
 
-const GRANT_ROLES: readonly GrantRole[] = ['viewer', 'commenter', 'answer', 'editor', 'coowner'];
+const GRANT_ROLES: readonly GrantRole[] = [
+  'viewer',
+  'commenter',
+  'answer',
+  'editor',
+  'coowner',
+  'remote',
+];
 /** A link never makes its holders co-owners: that is given to named people only. */
 const LINK_ROLES: readonly GrantRole[] = ['viewer', 'commenter', 'answer', 'editor'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -230,7 +239,7 @@ async function shareState(env: Env, type: ResourceType, id: string): Promise<Sha
     people: people.map((person): PersonGrant => ({
       id: person.id,
       email: person.email!,
-      role: person.role,
+      role: grantOf(person),
       name: names.get(person.email!) ?? null,
     })),
     viewerExport: exportRow ? exportRow.viewer_export === 1 : null,
@@ -399,21 +408,25 @@ export async function putPerson(
   if (email === account.email.toLowerCase()) return fail('You already own this', 400);
   if (!body.role || !GRANT_ROLES.includes(body.role)) return fail('Choose what they may do', 400);
 
+  // Stored as a viewer with a mark on it (migration 0009).
+  const remote = body.role === 'remote' ? 1 : 0;
+  const stored = remote ? 'viewer' : body.role;
   const existing = (await liveShares(env, owned.type, id)).find(
     (share) => share.kind === 'person' && share.email === email,
   );
   if (existing) {
-    if (existing.role === body.role) return json(await shareState(env, owned.type, id));
-    await env.DB.prepare('UPDATE shares SET role = ?1 WHERE id = ?2')
-      .bind(body.role, existing.id)
+    if (grantOf(existing) === body.role) return json(await shareState(env, owned.type, id));
+    await env.DB.prepare('UPDATE shares SET role = ?1, remote = ?2 WHERE id = ?3')
+      .bind(stored, remote, existing.id)
       .run();
     await audit(env, account, owned.type, id, 'person changed', `${email}: now ${body.role}`);
   } else {
     await env.DB.prepare(
-      `INSERT INTO shares (id, resource_type, resource_id, kind, email, role, created_by, created_at)
-       VALUES (?1, ?2, ?3, 'person', ?4, ?5, ?6, ?7)`,
+      `INSERT INTO shares (id, resource_type, resource_id, kind, email, role, remote, created_by,
+                           created_at)
+       VALUES (?1, ?2, ?3, 'person', ?4, ?5, ?6, ?7, ?8)`,
     )
-      .bind(newId('shr'), owned.type, id, email, body.role, account.uid, Date.now())
+      .bind(newId('shr'), owned.type, id, email, stored, remote, account.uid, Date.now())
       .run();
     await audit(env, account, owned.type, id, 'person added', `${email} as ${body.role}`);
     await notify(
@@ -605,7 +618,7 @@ export async function resolveLink(env: Env, account: Account | null, token: stri
 /** Boards and folders shared with this person by email. */
 export async function sharedWithMe(env: Env, account: Account) {
   const { results } = await env.DB.prepare(
-    `SELECT s.resource_type AS type, s.resource_id AS id, s.role,
+    `SELECT s.resource_type AS type, s.resource_id AS id, s.role, s.remote,
             COALESCE(b.title, f.name) AS title,
             COALESCE(ub.name, ub.email, uf.name, uf.email) AS owner_name,
             b.thumbnail_key
@@ -624,6 +637,7 @@ export async function sharedWithMe(env: Env, account: Account) {
       type: ResourceType;
       id: string;
       role: GrantRole;
+      remote: number;
       title: string;
       owner_name: string | null;
       thumbnail_key: string | null;
@@ -633,7 +647,7 @@ export async function sharedWithMe(env: Env, account: Account) {
     type: row.type,
     id: row.id,
     title: row.title,
-    role: row.role,
+    role: grantOf(row),
     ownerName: row.owner_name,
     thumbnailUrl: row.type === 'board' ? thumbnailUrlFor(row.id, row.thumbnail_key) : null,
   }));
@@ -698,4 +712,41 @@ export async function readNotifications(env: Env, account: Account) {
     .bind(Date.now(), account.email.toLowerCase())
     .run();
   return json({ ok: true });
+}
+
+/** A presentation older than this was never ended properly. */
+const PRESENTING_WITHIN_MS = 12 * 60 * 60 * 1000;
+
+/** Boards being presented that this account may be the remote control of. */
+export async function remoteTargets(env: Env, account: Account) {
+  const email = account.email.toLowerCase();
+  const { results: owners } = await env.DB.prepare(
+    `SELECT DISTINCT COALESCE(b.owner_id, f.owner_id) AS id
+     FROM shares s
+     LEFT JOIN boards b ON s.resource_type = 'board' AND b.id = s.resource_id
+     LEFT JOIN folders f ON s.resource_type = 'folder' AND f.id = s.resource_id
+     WHERE s.email = ?1 AND s.remote = 1 AND s.revoked_at IS NULL LIMIT 20`,
+  )
+    .bind(email)
+    .all<{ id: string | null }>();
+  const people = [account.uid, ...owners.flatMap((owner) => (owner.id ? [owner.id] : []))];
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, owner_id, presenting_at FROM boards
+     WHERE presenting_at IS NOT NULL AND presenting_at > ?1 AND deleted_at IS NULL
+       AND owner_id IN (${people.map((_, index) => `?${index + 2}`).join(', ')})
+     ORDER BY presenting_at DESC LIMIT 20`,
+  )
+    .bind(Date.now() - PRESENTING_WITHIN_MS, ...people)
+    .all<{ id: string; title: string; owner_id: string; presenting_at: number }>();
+
+  const body: RemoteTargets = { standing: owners.length > 0, boards: [] };
+  for (const board of results) {
+    const own = board.owner_id === account.uid;
+    if (!own) {
+      const access = await boardAccess(env, viewerOf(account), board.id, null);
+      if (access.role !== 'remote') continue;
+    }
+    body.boards.push({ id: board.id, title: board.title, since: board.presenting_at, own });
+  }
+  return json(body);
 }

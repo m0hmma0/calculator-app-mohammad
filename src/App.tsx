@@ -9,6 +9,8 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { SignIn } from '@/pages/SignIn';
 import { shareLink } from '@/sharing/linkSession';
 import { RouterProvider, useRouter } from '@/router/router';
+import type { Route } from '@/router/routes';
+import { RemoteWatcher } from '@/ui/RemoteOffer';
 import { useWorkspace } from '@/state/workspaceStore';
 
 /** True when this build has a Firebase project, or a test is standing in for one. */
@@ -53,9 +55,24 @@ function Routes() {
     return <SignIn />;
   }
 
+  if (route.name === 'board') return <BoardPage boardId={route.boardId} />;
+  return (
+    <>
+      <AwayFromBoards route={route} folders={folders} />
+      <RemoteWatcher />
+    </>
+  );
+}
+
+/** The dashboard's pages, for someone signed in. */
+function AwayFromBoards({
+  route,
+  folders,
+}: {
+  route: Route;
+  folders: ReadonlyArray<{ id: string }>;
+}) {
   switch (route.name) {
-    case 'board':
-      return <BoardPage boardId={route.boardId} />;
     case 'folder':
       // Someone else's folder, shared with this person, has no place in their tree.
       return folders.some((folder) => folder.id === route.folderId) ? (

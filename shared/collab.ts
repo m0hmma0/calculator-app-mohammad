@@ -223,6 +223,11 @@ export type ClientMessage =
        * board and move the slides, nothing more.
        */
       remote?: string;
+      /**
+       * This account, to be the remote control of whoever presents: one given that
+       * permission always is; an owner or co-owner chooses it on their other device.
+       */
+      asRemote?: boolean;
       /** This page inflates ZIP frames (Phase 18); older pages leave it out. */
       zip?: boolean;
     }
@@ -235,6 +240,8 @@ export type ClientMessage =
    * slides-only link (`watch`) that shows the slides and cannot move them.
    */
   | { t: 'remote-open'; key: string; watch?: string }
+  /** The owner's page starts or stops presenting: whom standing remotes control. */
+  | { t: 'presenting'; on: boolean }
   /** The presentation is over: the link stops working and any remote is let go. */
   | { t: 'remote-close' }
   /** The presenter tells the remotes where the talk is. */
@@ -300,6 +307,8 @@ export type ServerMessage =
   | { t: 'remote-state'; state: RemoteState }
   /** To a remote: the presenter's page is not connected just now; it stays and waits. */
   | { t: 'remote-away' }
+  /** To a standing remote: nobody is presenting; it stays, and hears when someone does. */
+  | { t: 'remote-idle' }
   /** To a slides link: the presenter's file, to play, pause or move to match. */
   | { t: 'remote-media'; media: RemoteMedia }
   | {

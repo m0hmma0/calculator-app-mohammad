@@ -2,7 +2,7 @@ import { restoreCamera, useCamera } from '@/recording/camera';
 import { currentBoardId, useBoardStore } from '@/state/boardStore';
 import { isTouchDevice, resumeHere } from './audienceHere';
 import { startPresentation, usePresentation } from './presentation';
-import { hasRoom, linkKeys, resumeLinks, useRemote, type LinkKeys } from './remote';
+import { hasRemotes, hasRoom, linkKeys, resumeLinks, useRemote, type LinkKeys } from './remote';
 
 /**
  * A presentation that outlives its page (asked for on 24 December: "reliable"). A phone
@@ -11,7 +11,7 @@ import { hasRoom, linkKeys, resumeLinks, useRemote, type LinkKeys } from './remo
  * What is needed to carry on is kept in this tab, and used if the page comes back
  * within two hours. End forgets it.
  *
- * On a computer it is used only if a link had been opened, for the remote's sake.
+ * On a computer it is used only if a remote had been in use, for its sake.
  */
 interface Kept {
   board: string | null;
@@ -19,6 +19,8 @@ interface Kept {
   frame: string;
   startedAt: number;
   links: LinkKeys | null;
+  /** A remote control was in use, by a link or by its account. */
+  remote: boolean;
   here: boolean;
   camera: boolean;
   at: number;
@@ -51,6 +53,7 @@ function keep(): void {
       frame,
       startedAt: startedAt ?? Date.now(),
       links: linkKeys(),
+      remote: linkKeys() !== null || hasRemotes(),
       here,
       camera: useCamera.getState().on,
       at: Date.now(),
@@ -89,7 +92,7 @@ export function startResuming(): void {
     document.addEventListener('visibilitychange', keep);
     window.addEventListener('pagehide', keep);
   };
-  if (!kept || !cameBack() || (!isTouchDevice() && !kept.links)) {
+  if (!kept || !cameBack() || (!isTouchDevice() && !kept.remote)) {
     watch();
     return keep();
   }

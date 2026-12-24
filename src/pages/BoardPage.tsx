@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { stopPresentation, usePresentation } from '@/workshop/presentation';
 import { handleRemoteMessage, setRemoteRoom } from '@/workshop/remote';
 import { applyHistoryMessage, applyHistoryState, attachHistory } from '@/collab/history';
 import { applyServerMessage, resetPresence, usePresence } from '@/collab/presence';
 import { startPresence, type PresenceHandle } from '@/collab/publish';
 import { startBoardSync, type BoardSync } from '@/doc/sync';
-import { Link } from '@/router/router';
+import { Link, useRouter } from '@/router/router';
 import { useBoardAccess } from '@/sharing/boardAccess';
 import { useComments } from '@/sharing/comments';
 import { ROLE_LABEL, canEdit, type Role } from '@shared/sharing';
@@ -21,7 +22,10 @@ import { CanvasStage } from '@/ui/CanvasStage';
 import { CommentsPanel } from '@/ui/CommentsPanel';
 import { HistoryPanel } from '@/ui/HistoryPanel';
 import { ShareDialog } from '@/ui/ShareDialog';
+import { OwnRemoteOffer } from '@/ui/RemoteOffer';
 import { PeerBar } from '@/ui/PeerBar';
+import { isAsRemote, setAsRemote } from '@/workshop/standingRemote';
+import { RemoteView } from './RemoteView';
 import styles from './BoardPage.module.css';
 
 /**
@@ -29,10 +33,62 @@ import styles from './BoardPage.module.css';
  * to reach back and reset state it does not own.
  */
 export function BoardPage({ boardId }: { boardId: string }) {
-  return <BoardView key={boardId} boardId={boardId} />;
+  return <BoardOrRemote key={boardId} boardId={boardId} />;
 }
 
-function BoardView({ boardId }: { boardId: string }) {
+/**
+ * The board — or its remote control, for an account given that permission, and for an
+ * owner who chose it on their other device (24 December).
+ */
+function BoardOrRemote({ boardId }: { boardId: string }) {
+  const { navigate } = useRouter();
+  const [remote, setRemote] = useState(() => isAsRemote(boardId));
+  const own = useWorkspace((state) => state.boards.find((board) => board.id === boardId));
+  // What the board said it is called, and whether this account may only be a remote.
+  const [given, setGiven] = useState<{ title: string | null } | null>(null);
+
+  const become = useCallback(
+    (title: string | null, only: boolean) => {
+      setAsRemote(boardId);
+      if (only) setGiven({ title });
+      setRemote(true);
+    },
+    [boardId],
+  );
+  const leave = () => {
+    setAsRemote(null);
+    if (own) setRemote(false);
+    else navigate({ name: 'shared' });
+  };
+
+  if (remote) {
+    return (
+      <RemoteView
+        remoteKey=""
+        boardId={boardId}
+        standing={{
+          title: own?.title ?? given?.title ?? null,
+          waits: !own,
+          onLeave: leave,
+          onRefused: () => {
+            // No longer a remote here: the board itself says what this account may do.
+            setAsRemote(null);
+            setRemote(false);
+          },
+        }}
+      />
+    );
+  }
+  return <BoardView boardId={boardId} onRemote={become} />;
+}
+
+function BoardView({
+  boardId,
+  onRemote,
+}: {
+  boardId: string;
+  onRemote: (title: string | null, only: boolean) => void;
+}) {
   const boards = useWorkspace((state) => state.boards);
   const renameBoard = useWorkspace((state) => state.renameBoard);
   const markBoardSaved = useWorkspace((state) => state.markBoardSaved);
@@ -54,6 +110,8 @@ function BoardView({ boardId }: { boardId: string }) {
     usePresence.setState({ status: 'connecting' });
 
     const applyRole = (nextRole: Role | null, canExport: boolean) => {
+      // Given while the board was open, or found on opening it.
+      if (nextRole === 'remote') return onRemote(useBoardAccess.getState().title, true);
       useBoardAccess.setState({ role: nextRole, canExport });
       setBoardReadOnly(!canEdit(nextRole), nextRole === 'answer');
     };
@@ -127,6 +185,8 @@ function BoardView({ boardId }: { boardId: string }) {
 
     return () => {
       cancelled = true;
+      // Going elsewhere in the app ends it, and lets its remotes go; a reload does not.
+      if (usePresentation.getState().presenting) stopPresentation();
       setRemoteRoom(null);
       presence?.stop();
       attachHistory(null, null);
@@ -226,6 +286,7 @@ function BoardView({ boardId }: { boardId: string }) {
         />
         <CanvasStage />
       </BoardShell>
+      <OwnRemoteOffer onYes={() => onRemote(null, false)} />
       <HistoryPanel />
       <CommentsPanel boardId={boardId} />
       {sharing ? (

@@ -490,6 +490,9 @@ within it while presenting.
   until the presentation ends or it is turned off, through switching apps and back (for
   up to two hours). On the signed-out board, only in another tab of the same
   browser.
+- **Remote control as a permission.** In Share, give an account Remote control on a board
+  or a folder: whenever it opens Sabboura it is the remote of whoever presents, and waits
+  when nobody does. The same account on a second device is asked instead.
 - **Presentation.** **Present frames**, on the controls. Frames play in their numbers' order (see
   "Presenting, frames and media" above: down each column, then the next); arrow keys, Space and Page Up/Down move, Escape
   leaves. Presenting is spotlighting: everyone else on the board follows, and each

@@ -24,6 +24,11 @@
   line-height: 1.5;
 }
 
+.leave {
+  align-self: center;
+  margin-bottom: 20vh;
+}
+
 .head {
   display: flex;
   align-items: center;

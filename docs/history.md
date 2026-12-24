@@ -569,3 +569,22 @@ short of memory throws the page away.
   "No answer" when a slide press gets none. It keeps its own screen on (`wakeLock.ts`),
   as presenting on a phone does. A connection lost in the background is retried at once
   on return. The Remote control button's dialog turns it off alone (a new key).
+
+Remote control as a permission (24 December, asked for: "whenever this account opens the
+whiteboard it acts as a remote control immediately"). The links stay, for one-off use.
+
+- Share: `remote` is a role for named people only, on a board or a folder. It is stored as
+  `role = 'viewer', remote = 1` (migration 0009; `grantOf` reads it), ranks as a viewer,
+  and wins over a link the account also holds.
+- The room: such an account's socket is a `standing` remote. It is let go only when the
+  permission is taken away (`reauthorize`), and gets `remote-idle` between presentations.
+  It controls the "show": the page that last sent `presenting` (`showUid`/`showTab`), kept
+  apart from the links' presenter (`remoteUid`/`remoteTab`). The presenter sends its state
+  only after a remote says hello, so presenting with none costs one message.
+- `boards.presenting_at` is written as a presentation begins, ends, drops out and returns.
+  `GET /api/remote` reads it for `useRemoteTargets`: a remote's account asks every 5 s for
+  10 minutes, then every 15 s, only while its page is in front (about 320 requests in the
+  first hour, of the free plan's 100,000 a day); any other account asks once per visit.
+- The same account on two devices is asked (`RemoteOffer.tsx`), on the boards page and on
+  the board. Yes is kept per tab (`standingRemote.ts`), and the board comes back at the end.
+- Leaving a board for another page in the app now ends its presentation; it never had.

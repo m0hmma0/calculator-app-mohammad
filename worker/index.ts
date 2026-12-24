@@ -34,6 +34,7 @@ import {
   putPerson,
   readNotifications,
   removePerson,
+  remoteTargets,
   resolveLink,
   revokeLink,
   setViewerExport,
@@ -165,6 +166,7 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
   }
 
   if (pathname === '/api/shared' && method === 'GET') return sharedWithMe(env, account);
+  if (pathname === '/api/remote' && method === 'GET') return remoteTargets(env, account);
   if (pathname === '/api/unfurl' && method === 'GET') return unfurl(request, env);
   if (pathname === '/api/library' && method === 'GET') return listLibrary(env, account);
   if (pathname === '/api/library' && method === 'POST')

@@ -40,6 +40,8 @@ interface Attachment {
   remote?: boolean;
   /** A slides-only link: a remote that may only look (26 November). */
   watchOnly?: boolean;
+  /** A remote by its account rather than a link: it outlasts each presentation. */
+  standing?: boolean;
   /** The page inflates ZIP frames (Phase 18), so large frames go to it deflated. */
   zip?: boolean;
 }
@@ -344,6 +346,10 @@ export class BoardRoom extends DurableObject<Env> {
     if (awaySince && !this.endIfAbandoned() && this.presenterSockets().length === 0) {
       await this.scheduleAlarm(awaySince + REMOTE_KEPT_MS);
     }
+    const showSince = Number(this.meta('showAway') ?? 0);
+    if (showSince && !this.endShowIfAbandoned() && this.presenterSockets('show').length === 0) {
+      await this.scheduleAlarm(showSince + REMOTE_KEPT_MS);
+    }
   }
 
   /**
@@ -457,17 +463,92 @@ export class BoardRoom extends DurableObject<Env> {
     return this.others(null).filter((ws) => this.attachment(ws).remote === true);
   }
 
-  /** Whether this socket is, or was, the page that made the remote control link. */
-  private isPresenter(ws: WebSocket): boolean {
-    const uid = this.meta('remoteUid');
-    const tab = this.meta('remoteTab');
+  /**
+   * Whether this socket is, or was, the presenter's page: the one that made the links
+   * (`remote`), or the one that last began presenting (`show`), which is whom standing
+   * remotes control. Usually the same page.
+   */
+  private isPresenter(ws: WebSocket, of: 'remote' | 'show' = 'remote'): boolean {
+    const uid = this.meta(`${of}Uid`);
+    const tab = this.meta(`${of}Tab`);
     const { user, tab: own, remote } = this.attachment(ws);
     return Boolean(uid) && !remote && user?.uid === uid && (tab === '' || own === tab);
   }
 
   /** That page's open sockets. */
-  private presenterSockets(): WebSocket[] {
-    return this.others(null).filter((ws) => this.isPresenter(ws));
+  private presenterSockets(of: 'remote' | 'show' = 'remote'): WebSocket[] {
+    return this.others(null).filter((ws) => this.isPresenter(ws, of));
+  }
+
+  /** Which presenter a remote belongs to. */
+  private presenterOf(remote: WebSocket): 'remote' | 'show' {
+    return this.attachment(remote).standing ? 'show' : 'remote';
+  }
+
+  private standing(): WebSocket[] {
+    return this.remotes().filter((ws) => this.attachment(ws).standing);
+  }
+
+  /** Tells a standing remote how things are: nobody presenting, away, or live. */
+  private greetStanding(ws: WebSocket): void {
+    if (!this.meta('showUid') || this.endShowIfAbandoned()) {
+      return this.sendJson(ws, { t: 'remote-idle' });
+    }
+    const presenter = this.presenterSockets('show');
+    if (presenter.length === 0) return this.showAway([ws]);
+    for (const socket of presenter) this.sendJson(socket, { t: 'remote', action: 'hello' });
+  }
+
+  private startShow(ws: WebSocket, uid: string, tab: string): void {
+    const already = this.meta('showUid') !== null;
+    this.setMeta('showUid', uid);
+    this.setMeta('showTab', tab);
+    const away = this.meta('showAway') !== null;
+    this.sql.exec("DELETE FROM meta WHERE key = 'showAway'");
+    if (!already) this.setMeta('showSince', String(Date.now()));
+    // The time it began, also when back from being away: it is still the same one.
+    if (!already || away) this.notePresenting(Number(this.meta('showSince')));
+    if (this.standing().length > 0) this.sendJson(ws, { t: 'remote', action: 'hello' });
+  }
+
+  private endShow(): void {
+    this.sql.exec("DELETE FROM meta WHERE key IN ('showUid', 'showTab', 'showAway', 'showSince')");
+    this.notePresenting(null);
+    for (const ws of this.standing()) this.sendJson(ws, { t: 'remote-idle' });
+  }
+
+  private noted: Promise<void> = Promise.resolve();
+
+  /** For accounts that are remotes, which look for a presentation before a board. */
+  private notePresenting(at: number | null): void {
+    const boardId = this.meta('boardId');
+    // One after the other: a page reloading is away and back within a moment.
+    this.noted = this.noted.then(async () => {
+      await this.env.DB.prepare('UPDATE boards SET presenting_at = ?1 WHERE id = ?2')
+        .bind(at, boardId)
+        .run()
+        .catch(() => undefined);
+    });
+    this.ctx.waitUntil(this.noted);
+  }
+
+  private showAway(to: WebSocket[]): void {
+    let since = Number(this.meta('showAway') ?? 0);
+    if (!since) {
+      since = Date.now();
+      this.setMeta('showAway', String(since));
+      this.notePresenting(null);
+    }
+    this.ctx.waitUntil(this.scheduleAlarm(since + REMOTE_KEPT_MS));
+    for (const ws of to) this.sendJson(ws, { t: 'remote-away' });
+  }
+
+  private endShowIfAbandoned(): boolean {
+    const since = Number(this.meta('showAway') ?? 0);
+    if (!since || Date.now() - since < REMOTE_KEPT_MS) return false;
+    if (this.presenterSockets('show').length > 0) return false;
+    this.endShow();
+    return true;
   }
 
   /** The presentation is over: its links stop working, and whoever holds one is told. */
@@ -486,6 +567,7 @@ export class BoardRoom extends DurableObject<Env> {
       this.sql.exec('DELETE FROM meta WHERE key = ?', which);
     }
     for (const ws of this.remotes()) {
+      if (this.attachment(ws).standing) continue;
       if ((this.attachment(ws).watchOnly === true) === (which === 'watchKey')) {
         this.refuse(ws, 'ended', 'This presentation has ended');
       }
@@ -668,8 +750,15 @@ export class BoardRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       const attachment = this.attachment(ws);
       // A remote control holds the presenter's key, not a grant: the key is its check.
-      if (!attachment.user || attachment.remote) continue;
+      if (!attachment.user || (attachment.remote && !attachment.standing)) continue;
       const access = await boardAccess(this.env, attachment.viewer, boardId, attachment.link);
+      if (attachment.standing) {
+        // A standing remote is one by its account's permission, for as long as it has it.
+        if (access.role !== 'remote' && !atLeast(access.role, 'coowner')) {
+          this.refuse(ws, 'revoked', 'This account is no longer a remote control here');
+        }
+        continue;
+      }
       if (!access.role) {
         this.refuse(ws, 'revoked', 'Your access to this board has been removed');
         continue;
@@ -761,6 +850,32 @@ export class BoardRoom extends DurableObject<Env> {
         };
     const tab =
       typeof message.tab === 'string' && /^[\w-]{8,64}$/.test(message.tab) ? message.tab : null;
+    if (access.role === 'remote' || message.asRemote === true) {
+      if (access.role !== 'remote' && !atLeast(access.role, 'coowner')) {
+        return this.refuse(ws, 'not-found', 'This account is not a remote control here');
+      }
+      ws.serializeAttachment({
+        ...this.attachment(ws),
+        user,
+        role: 'viewer',
+        viewer,
+        link: null,
+        tab: null,
+        remote: true,
+        standing: true,
+        zip: message.zip === true,
+      } satisfies Attachment);
+      this.sendJson(ws, {
+        t: 'ready',
+        session: this.attachment(ws).session,
+        you: user,
+        role: 'remote',
+        now: Date.now(),
+        peers: [],
+        zip: true,
+      });
+      return this.greetStanding(ws);
+    }
     const attachment: Attachment = {
       ...this.attachment(ws),
       user,
@@ -868,13 +983,13 @@ export class BoardRoom extends DurableObject<Env> {
         if (parsed.t === 'remote-do') {
           const command = cleanCommand(parsed.command);
           if (!command) return;
-          for (const socket of this.presenterSockets()) {
+          for (const socket of this.presenterSockets(this.presenterOf(ws))) {
             this.sendJson(socket, { t: 'remote-do', command });
           }
           return;
         }
         if (parsed.t !== 'remote' || !REMOTE_ACTIONS.includes(parsed.action)) return;
-        for (const socket of this.presenterSockets()) {
+        for (const socket of this.presenterSockets(this.presenterOf(ws))) {
           this.sendJson(socket, { t: 'remote', action: parsed.action });
         }
         return;
@@ -903,12 +1018,21 @@ export class BoardRoom extends DurableObject<Env> {
           if (this.remotes().length > 0) this.sendJson(ws, { t: 'remote', action: 'hello' });
           return;
         }
+        case 'presenting': {
+          if (!atLeast(role, 'coowner')) return;
+          if (parsed.on === true) return this.startShow(ws, user.uid, tab ?? '');
+          if (this.isPresenter(ws, 'show')) this.endShow();
+          return;
+        }
         case 'remote-close': {
           if (!atLeast(role, 'coowner') || this.meta('remoteUid') !== user.uid) return;
           return this.endRemote();
         }
         case 'remote-state': {
-          if (!this.presenterSockets().includes(ws)) return;
+          const mine = this.remotes().filter((each) =>
+            this.isPresenter(ws, this.presenterOf(each)),
+          );
+          if (mine.length === 0) return;
           const frameId = parsed.state?.frame;
           const since = parsed.state?.since;
           const state = {
@@ -917,7 +1041,7 @@ export class BoardRoom extends DurableObject<Env> {
           };
           // The controls go to the remote control; a slides link hears only of the slide.
           const panel = cleanPanel(parsed.state?.panel);
-          for (const socket of this.remotes()) {
+          for (const socket of mine) {
             const controls = panel && !this.attachment(socket).watchOnly;
             this.sendJson(socket, {
               t: 'remote-state',
@@ -1090,6 +1214,9 @@ export class BoardRoom extends DurableObject<Env> {
       // Already closed.
     }
     if (!user || remote) return;
+    if (this.isPresenter(ws, 'show') && this.presenterSockets('show').length === 0) {
+      this.showAway(this.standing());
+    }
     for (const other of this.others(ws)) this.sendJson(other, { t: 'leave', session });
     // The presenter's page has gone, perhaps for a moment: remotes stay, and wait.
     if (wasPresenter && this.presenterSockets().length === 0) this.presenterAway(this.remotes());

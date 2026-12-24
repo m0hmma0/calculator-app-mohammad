@@ -12,7 +12,7 @@ import styles from './ShareDialog.module.css';
 
 const ROLES: GrantRole[] = ['viewer', 'commenter', 'answer', 'editor'];
 /** Named people may also be co-owners (26 November); a link never makes one. */
-const PERSON_ROLES: GrantRole[] = [...ROLES, 'coowner'];
+const PERSON_ROLES: GrantRole[] = [...ROLES, 'coowner', 'remote'];
 
 function untilText(at: number): string {
   return new Date(at).toLocaleString(undefined, {
@@ -297,6 +297,13 @@ export function ShareDialog({
                   Share
                 </button>
               </form>
+              {role === 'remote' || state.people.some((person) => person.role === 'remote') ? (
+                <p className={styles.muted} data-testid="remote-role-note">
+                  Remote control: when that account opens Sabboura, it becomes the remote control of
+                  whoever is presenting, until you remove it here. It can move the slides, read the
+                  notes, and turn the presenter’s camera and microphone on or off.
+                </p>
+              ) : null}
               {state.people.length === 0 ? (
                 <p className={styles.muted}>Nobody yet.</p>
               ) : (

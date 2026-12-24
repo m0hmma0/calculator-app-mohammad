@@ -22,7 +22,7 @@ import {
   stopRecording,
   useRecorder,
 } from '@/recording/recorder';
-import type { RemoteAction, RemoteState, ServerMessage } from '@shared/collab';
+import type { ClientMessage, RemoteAction, RemoteState, ServerMessage } from '@shared/collab';
 import { REMOTE_ACTIONS } from '@shared/collab';
 import { cleanCommand, type RemoteCommand, type RemotePanel } from '@shared/remote';
 import type { SentTrail } from './audience';
@@ -86,9 +86,38 @@ let stopControls: (() => void) | null = null;
 /** The board's live connection, while there is one; the remote needs it. */
 export function setRemoteRoom(connection: RoomConnection | null): void {
   room = connection;
+  if (connection && usePresentation.getState().presenting) startShow();
+}
+
+/** What remotes are sent from here with a room: once, however many kinds there are. */
+let feeding = false;
+
+/** Nothing is sent until a remote says hello: with none, presenting costs nothing more. */
+function startFeed(): void {
+  if (feeding) return;
+  feeding = true;
+  const send = (message: ClientMessage) => {
+    if (room?.watched) room.send(message);
+  };
+  stops.push(
+    watchMedia((media) => send({ t: 'remote-media', media })),
+    watchState(() => send({ t: 'remote-state', state: state() }), true),
+  );
+}
+
+/**
+ * Presenting has begun: the room is told, for accounts that are remote controls by
+ * permission (24 December). They need no link, and find this page by it.
+ */
+export function startShow(): void {
+  if (!room) return;
+  room.send({ t: 'presenting', on: true });
+  startFeed();
 }
 
 export const hasRoom = (): boolean => room !== null;
+/** A remote control or slides link has been here during this presentation. */
+export const hasRemotes = (): boolean => room?.watched === true;
 
 /** Both links' keys, for a page loaded afresh to carry on with. */
 export interface LinkKeys {
@@ -354,12 +383,8 @@ function openLinks(keys?: LinkKeys): void {
   const slidesKey = watchKey;
 
   if (room) {
-    const connection = room;
-    connection.send({ t: 'remote-open', key: remoteKey, watch: slidesKey });
-    stops.push(watchMedia((media) => connection.send({ t: 'remote-media', media })));
-    const sendState = () => connection.send({ t: 'remote-state', state: state() });
-    stops.push(watchState(sendState, true));
-    if (keys) sendState();
+    room.send({ t: 'remote-open', key: remoteKey, watch: slidesKey });
+    startFeed();
   } else {
     stops.push(channelFor(slidesKey, false));
     stopControls = channelFor(remoteKey, true);
@@ -374,11 +399,12 @@ function openLinks(keys?: LinkKeys): void {
 
 /** The presentation is over: the link stops working, and remotes are told. */
 export function closeRemote(): void {
-  if (!key) return;
-  room?.send({ t: 'remote-close' });
+  if (key) room?.send({ t: 'remote-close' });
+  room?.send({ t: 'presenting', on: false });
   if (room) room.watched = false;
   for (const stop of stops) stop();
   stops = [];
+  feeding = false;
   stopControls?.();
   stopControls = null;
   notice = null;
@@ -394,12 +420,13 @@ export function closeRemote(): void {
  * registered again, since the room may have restarted).
  */
 export function handleRemoteMessage(message: ServerMessage): void {
-  if (!key || !room) return;
+  if (!room || !usePresentation.getState().presenting) return;
   if (message.t === 'remote-do') {
     const command = cleanCommand(message.command);
     if (command) perform(command);
   } else if (message.t === 'remote') {
     if (message.action === 'hello') {
+      startFeed();
       room.send({ t: 'remote-state', state: state() });
       // Presence (and so the laser) goes to it even with nobody else on the board, and
       // what is playing now starts there too.
@@ -407,7 +434,8 @@ export function handleRemoteMessage(message: ServerMessage): void {
       for (const media of playingMedia()) room.send({ t: 'remote-media', media });
     } else if (REMOTE_ACTIONS.includes(message.action)) act(message.action);
   } else if (message.t === 'ready') {
-    room.send({ t: 'remote-open', key, watch: watchKey ?? undefined });
-    room.send({ t: 'remote-state', state: state() });
+    // Remotes that are waiting are heard from at once (`hello`), and told the state.
+    room.send({ t: 'presenting', on: true });
+    if (key) room.send({ t: 'remote-open', key, watch: watchKey ?? undefined });
   }
 }

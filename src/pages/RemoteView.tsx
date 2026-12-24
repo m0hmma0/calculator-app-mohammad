@@ -12,6 +12,7 @@ import { remoteChannelName, type FromRemote, type ToRemote } from '@/workshop/re
 import type { RemoteAction, RemoteState } from '@shared/collab';
 import type { RemoteCommand } from '@shared/remote';
 import { EndButton, PartToggles, RemoteExtras, RemoteMedia, useParts } from '@/ui/RemotePanel';
+import { RemoteWatcher } from '@/ui/RemoteOffer';
 import { RemoteSlide, type RemoteMode } from '@/ui/RemoteSlide';
 import { SlidePicture } from '@/ui/SlidePicture';
 import styles from './RemoteView.module.css';
@@ -19,7 +20,7 @@ import styles from './RemoteView.module.css';
 /** A press is answered in a moment; longer than this, the strip says so. */
 const ANSWER_MS = 2500;
 
-type Status = 'connecting' | 'waiting' | 'live' | 'ended';
+type Status = 'connecting' | 'waiting' | 'idle' | 'live' | 'ended';
 
 const clock = (ms: number) => {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -37,8 +38,26 @@ const clock = (ms: number) => {
  * presenter's device: camera, recording, stamps, celebrations, laser, Audience, End.
  * It reads the board — from the room on a board with one, or from the presenter's
  * tab on the signed-out board — and changes nothing on it itself.
+ *
+ * With `standing` it is one by its account instead of a link: it outlasts each
+ * presentation, and `onLeave` puts the board, or the boards, back.
  */
-export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId: string | null }) {
+export function RemoteView({
+  remoteKey,
+  boardId,
+  standing = null,
+}: {
+  remoteKey: string;
+  boardId: string | null;
+  standing?: {
+    title: string | null;
+    /** What to do when nobody is presenting: wait here, or go back to the board. */
+    waits: boolean;
+    onLeave: () => void;
+    /** The room will not have it as a remote. */
+    onRefused: () => void;
+  } | null;
+}) {
   const [status, setStatus] = useState<Status>('connecting');
   const [state, setState] = useState<RemoteState>({ frame: null, since: null });
   /** This device's own line to the room is up. */
@@ -48,6 +67,11 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
   /** A slide was asked for and nothing has been heard since. */
   const [silent, setSilent] = useState(false);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isStanding = standing !== null;
+  const asStanding = useRef(standing);
+  useEffect(() => {
+    asStanding.current = standing;
+  });
   const send = useRef<(action: RemoteAction) => void>(() => {});
   const order = useRef<(command: RemoteCommand) => void>(() => {});
   // The laser is out from the start, as in presenter view; stamps take over from it, or
@@ -68,7 +92,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
 
   useEffect(() => {
     document.title = 'Remote control — Sabboura';
-    silenceEffects();
+    silenceEffects(true);
     const doc = openAudienceDocument();
 
     if (boardId) {
@@ -79,13 +103,20 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
           status: (next) => {
             // The controls stay up through a break: only a strip says so.
             setLinked(next === 'connected');
-            if (next === 'refused') setStatus('ended');
+            if (next === 'refused') {
+              setStatus('ended');
+              asStanding.current?.onRefused();
+            }
           },
           message: (message) => {
             if (message.t === 'remote-state') {
               setState(message.state);
               setAway(false);
               setStatus('live');
+            } else if (message.t === 'remote-idle') {
+              setAway(false);
+              setStatus('idle');
+              if (asStanding.current?.waits === false) asStanding.current.onLeave();
             } else if (message.t === 'remote-away') {
               setAway(true);
               setStatus((current) => (current === 'live' ? current : 'waiting'));
@@ -101,12 +132,16 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
           history: () => {},
           synced: () => {},
         },
-        remoteKey,
+        isStanding ? null : remoteKey,
+        isStanding,
       );
       room.start();
       send.current = (action) => room.send({ t: 'remote', action });
       order.current = (command) => room.send({ t: 'remote-do', command });
-      return () => room.stop();
+      return () => {
+        silenceEffects(false);
+        room.stop();
+      };
     }
 
     // The signed-out board: the presenter's tab, in this browser, answers.
@@ -131,7 +166,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
       clearTimeout(timer);
       channel.close();
     };
-  }, [remoteKey, boardId]);
+  }, [remoteKey, boardId, isStanding]);
 
   // Any word from the presenter is an answer.
   const [answered, setAnswered] = useState(state);
@@ -185,12 +220,28 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         <p className={styles.message} data-testid="remote-status">
           {status === 'ended'
             ? 'This remote control link has ended. Start presenting again for a new one.'
-            : status === 'waiting'
-              ? boardId
-                ? 'Waiting for the presenter…'
-                : 'Open the presentation in this browser to use this remote control.'
-              : 'Connecting…'}
+            : status === 'idle'
+              ? `Ready. This is the remote control${standing?.title ? ` for “${standing.title}”` : ''}. It connects by itself when a presentation starts.`
+              : status === 'waiting'
+                ? boardId
+                  ? 'Waiting for the presenter…'
+                  : 'Open the presentation in this browser to use this remote control.'
+                : 'Connecting…'}
         </p>
+        {standing ? (
+          <>
+            <button
+              type="button"
+              className={`${styles.pill} ${styles.leave}`}
+              data-testid="remote-leave"
+              onClick={standing.onLeave}
+            >
+              Back to boards
+            </button>
+            {/* Another board may be the one presented next. */}
+            {standing.waits ? <RemoteWatcher quiet /> : null}
+          </>
+        ) : null}
       </main>
     );
   }
@@ -198,6 +249,18 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
   return (
     <main className={styles.remote} data-testid="remote" data-status={status}>
       <header className={styles.head}>
+        {standing ? (
+          <button
+            type="button"
+            className={styles.pill}
+            aria-label="Stop being the remote control"
+            title="Stop being the remote control"
+            data-testid="remote-leave"
+            onClick={standing.onLeave}
+          >
+            ←
+          </button>
+        ) : null}
         <span className={styles.where} data-testid="remote-slide">
           Slide {index + 1} of {frames.length}
           {frame.text ? <span className={styles.title}> — {frame.text}</span> : null}

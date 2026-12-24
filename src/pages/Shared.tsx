@@ -9,6 +9,8 @@ import { SignIn } from './SignIn';
 import styles from './Shared.module.css';
 
 const INVITE_VERB = {
+  // Never by a link; here so every role has its word.
+  remote: 'be the remote control of',
   viewer: 'view',
   commenter: 'comment on',
   answer: 'answer on',

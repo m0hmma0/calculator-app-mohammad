@@ -11,7 +11,7 @@ import { setViewportGuard, useBoardStore } from '@/state/boardStore';
 import { releaseDevices } from '@/recording/camera';
 import { closeAudienceWindow } from './audience';
 import { closeHere, isTouchDevice } from './audienceHere';
-import { closeRemote } from './remote';
+import { closeRemote, startShow } from './remote';
 import { keepAwake, letSleep } from './wakeLock';
 
 /** Margin around a frame in presentation, in screen pixels. */
@@ -294,6 +294,7 @@ export function startPresentation(resume?: { frame: string; startedAt: number })
   useBoardStore.getState().setTool('laser');
   usePresentation.setState({ presenting: true, startedAt: resume?.startedAt ?? Date.now() });
   if (isTouchDevice()) keepAwake('presenting');
+  startShow();
   setViewportGuard(guardSlide);
   show(first.id);
   // The chrome goes away, so the stage grows; the frame is refitted to the new size.

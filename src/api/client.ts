@@ -19,6 +19,7 @@ import type {
   OpenBoardResponse,
   Person,
   PutLinkBody,
+  RemoteTargets,
   ResourceType,
   ShareState,
   SharedItem,
@@ -165,6 +166,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email }),
     }),
+
+  /** What this account could be the remote control of, now. */
+  remoteTargets: () => request<RemoteTargets>('/api/remote'),
 
   sharedWithMe: () => request<{ items: SharedItem[] }>('/api/shared'),
 

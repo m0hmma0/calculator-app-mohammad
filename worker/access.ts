@@ -4,6 +4,7 @@ import type { Env } from './env';
 export type { Role };
 
 const RANK: Record<Role, number> = {
+  remote: 1,
   viewer: 1,
   commenter: 2,
   answer: 3,
@@ -35,6 +36,8 @@ export interface ShareRow {
   email: string | null;
   token: string | null;
   role: GrantRole;
+  /** 1 for a remote control, whose `role` is 'viewer'. */
+  remote: number;
   audience: 'anyone' | 'signed-in' | 'domain' | null;
   domain: string | null;
   expires_at: number | null;
@@ -42,6 +45,10 @@ export interface ShareRow {
   created_at: number;
   revoked_at: number | null;
 }
+
+/** What a grant gives: its role, or being a remote control. */
+export const grantOf = (share: { role: GrantRole; remote: number }): GrantRole =>
+  share.remote ? 'remote' : share.role;
 
 export interface Access {
   role: Role | null;
@@ -133,7 +140,9 @@ async function resolve(
     const mine = results
       .filter((share) => share.kind === 'person' && share.email === viewer.email.toLowerCase())
       .sort((a, b) => depthOf(a) - depthOf(b));
-    personRole = mine[0]?.role ?? null;
+    personRole = mine[0] ? grantOf(mine[0]) : null;
+    // Given on purpose, to one account: a link it also holds does not undo it.
+    if (personRole === 'remote') return { role: 'remote', ownerId, expiresAt: null };
   }
 
   let linkRole: Role | null = null;

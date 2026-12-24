@@ -98,8 +98,8 @@ const lastVariant = new Map<EffectKind, number>();
 
 /** The remote control: the presenting device makes the sounds, never this one. */
 let silent = false;
-export function silenceEffects(): void {
-  silent = true;
+export function silenceEffects(on: boolean): void {
+  silent = on;
 }
 
 function play(effect: Effect) {

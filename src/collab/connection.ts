@@ -98,6 +98,8 @@ export class RoomConnection {
     private readonly on: RoomEvents,
     /** A remote control's key, in place of this person's sign-in. */
     private readonly remote: string | null = null,
+    /** This account, as the remote control of whoever presents. */
+    private readonly asRemote = false,
   ) {}
 
   start(): void {
@@ -205,6 +207,7 @@ export class RoomConnection {
           guest: token ? null : guestIdentity(),
           tab: PAGE_ID,
           zip: true,
+          ...(this.asRemote ? { asRemote: true } : {}),
         } satisfies ClientMessage),
       );
     };
