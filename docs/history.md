@@ -517,3 +517,16 @@ remote's own choice (`sabboura:remote-parts`). The camera's picture is not sent:
 outline stands for it. Cost: about 12 messages a second while a finger drags the camera
 or points the laser, nothing otherwise. Tests: phoneAudience.spec, remote.spec,
 remote.test.
+
+The camera's starting place, and sound from the remote (24 December, asked for). A camera
+nobody has moved has `layout.auto`: `placed` puts it at the middle of the slide's foot
+with a gap (`FOOT_GAP`) for any slide or camera shape; moving or sizing it by hand ends
+that. Layouts kept in a browser from before keep their size and shape and move there
+once. The remote never makes a sound (`silenceEffects`: it used to play celebrations
+itself). It has a play and pause button for each video and sound on the slide
+(`remote-do` `media`, `playOnSlide`; `panel.playing` says what plays). Files are played
+directly; YouTube, Vimeo and SoundCloud are started and then told by `postMessage`
+(`src/media/sitePlayers.ts`, the messages their own scripts send; tested against a
+stand-in, not the real sites); Spotify can only be started and stopped. A press made
+inside such a player is not known to the remote. The next slide's picture there is
+small, in the slide's own shape.

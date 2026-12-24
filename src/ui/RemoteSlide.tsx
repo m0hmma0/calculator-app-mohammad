@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { fitToRect, screenToBoard } from '@/canvas/viewport';
 import type { BoardElement } from '@/model/element';
-import { cameraRadius, cameraRect, tidyLayout } from '@/recording/camera';
+import { cameraRadius, cameraRect, placed, tidyLayout } from '@/recording/camera';
 import type { RemoteAction } from '@shared/collab';
 import type { CameraPlace, RemoteCommand, RemotePanel } from '@shared/remote';
 import { SlidePicture } from './SlidePicture';
@@ -172,7 +172,7 @@ function CameraOutline({
     w: frame.w * view.zoom,
     h: frame.h * view.zoom,
   };
-  const shown = mine ? { ...mine, shape: layout.shape } : layout;
+  const shown = mine ? { ...mine, shape: layout.shape } : placed(layout, frame.h / frame.w);
   const box = cameraRect(shown, slide);
 
   const send = () => {
@@ -196,8 +196,8 @@ function CameraOutline({
     const dy = (event.clientY - now.y) / slide.h;
     const next = tidyLayout(
       now.size
-        ? { ...now.from, w: now.from.w + dx }
-        : { ...now.from, x: now.from.x + dx, y: now.from.y + dy },
+        ? { ...now.from, auto: false, w: now.from.w + dx }
+        : { ...now.from, auto: false, x: now.from.x + dx, y: now.from.y + dy },
       frame.h / frame.w,
     );
     setMine(next);

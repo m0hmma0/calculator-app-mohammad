@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pauseMessage } from '@/media/sitePlayers';
 import { cleanCommand, cleanPanel, MAX_LASER_POINTS } from '@shared/remote';
 
 /** The remote's link needs no sign-in, so what comes from it is read strictly. */
@@ -24,6 +25,8 @@ describe('what a remote control may ask', () => {
       { do: 'layout', layout: { shape: 'star' } },
       { do: 'stamp', stamp: 'x'.repeat(40), x: 1, y: 1 },
       { do: 'stamp', stamp: '⭐', x: NaN, y: 1 },
+      { do: 'media', id: 7, on: true },
+      { do: 'media', id: 'x'.repeat(65), on: true },
       { do: 'laser', points: [] },
       { do: 'laser', points: 'all' },
     ]) {
@@ -44,6 +47,17 @@ describe('what a remote control may ask', () => {
   });
 });
 
+describe('pausing other sites’ players', () => {
+  it('speaks to each in its own words, and says when it cannot', () => {
+    expect(
+      JSON.parse(pauseMessage('https://www.youtube-nocookie.com/embed/x?enablejsapi=1', true)!),
+    ).toMatchObject({ event: 'command', func: 'pauseVideo' });
+    expect(pauseMessage('https://player.vimeo.com/video/1', false)).toBe('{"method":"play"}');
+    expect(pauseMessage('https://w.soundcloud.com/player/?url=x', true)).toBe('{"method":"pause"}');
+    expect(pauseMessage('https://open.spotify.com/embed/track/x', true)).toBeNull();
+  });
+});
+
 describe('what a remote control is told', () => {
   it('fills in what is missing and drops what is not listed', () => {
     expect(cleanPanel({ camera: true, recording: 'exploding', secret: 1 })).toEqual({
@@ -52,7 +66,8 @@ describe('what a remote control is told', () => {
       camera: true,
       mic: false,
       slideSound: false,
-      layout: { x: 0, y: 0, w: 0.2, shape: 'circle' },
+      layout: { x: 0, y: 0, w: 0.2, shape: 'circle', auto: false },
+      playing: [],
       resolution: 1080,
       recording: 'idle',
       recordedMs: 0,

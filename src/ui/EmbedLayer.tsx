@@ -6,6 +6,7 @@ import { useBoardStore } from '@/state/boardStore';
 import { startPlayer, useEmbeds } from '@/state/embedStore';
 import { SoundCard, VideoCard } from './MediaPlayers';
 import { isHtmlCode } from '@/webpage/pageStore';
+import { SitePlayer } from './SitePlayer';
 import { WebPages } from './WebPages';
 import { useFrameOnShow } from '@/workshop/onShow';
 import { usePresentation } from '@/workshop/presentation';
@@ -90,13 +91,12 @@ export function EmbedLayer() {
               ) : isStarted ? (
                 <>
                   <Grip />
-                  <iframe
+                  <SitePlayer
+                    elementId={element.id}
                     className={styles.frame}
-                    src={`https://www.youtube-nocookie.com/embed/${embed.videoId}?autoplay=1&rel=0`}
+                    src={`https://www.youtube-nocookie.com/embed/${embed.videoId}?autoplay=1&rel=0&enablejsapi=1`}
                     title={embed.title ?? 'Video'}
                     allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                    allowFullScreen
-                    data-testid="embed-player"
                   />
                 </>
               ) : (
@@ -156,13 +156,12 @@ export function EmbedLayer() {
                 data-testid="embed-site-player"
               >
                 <Grip />
-                <iframe
+                <SitePlayer
+                  elementId={element.id}
                   className={styles.frame}
                   src={autoplaying(embed.player)}
                   title={embed.title ?? embed.site ?? 'Player'}
                   allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write"
-                  allowFullScreen
-                  data-testid="embed-player"
                 />
               </div>
             );

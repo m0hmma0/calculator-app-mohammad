@@ -164,6 +164,20 @@
   color: var(--accent-ink);
 }
 
+.media {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.mediaName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .pill:disabled {
   opacity: 0.5;
   cursor: default;
@@ -218,8 +232,9 @@
   flex: 0 0 auto;
   position: relative;
   margin: 0;
-  height: 22%;
-  min-height: 70px;
+  align-self: flex-start;
+  width: min(45%, 220px);
+  max-height: 200px;
   border-radius: var(--radius-md);
   overflow: hidden;
   background: #101217;
@@ -308,9 +323,5 @@
 
   .side {
     flex: 1 1 40%;
-  }
-
-  .next {
-    height: 34%;
   }
 }

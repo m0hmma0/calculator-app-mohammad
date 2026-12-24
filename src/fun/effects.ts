@@ -96,13 +96,19 @@ let unobserve: (() => void) | null = null;
 const played = new Set<string>();
 const lastVariant = new Map<EffectKind, number>();
 
+/** The remote control: the presenting device makes the sounds, never this one. */
+let silent = false;
+export function silenceEffects(): void {
+  silent = true;
+}
+
 function play(effect: Effect) {
   if (played.has(effect.id)) return;
   played.add(effect.id);
   lastVariant.set(effect.kind, effect.variant);
   useEffectsStore.setState((state) => ({ playing: [...state.playing, effect] }));
   // In presenter view the audience window plays the sound; twice would be an echo.
-  if (!usePresentation.getState().audience) {
+  if (!silent && !usePresentation.getState().audience) {
     playSound(effect.kind, { level: effect.level, seed: effect.id, variant: effect.variant });
   }
   setTimeout(() => {

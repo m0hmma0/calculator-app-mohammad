@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { boardToScreen } from '@/canvas/viewport';
-import { cameraRadius, cameraRect, setCameraLayout, useCamera } from '@/recording/camera';
+import { cameraRadius, cameraRect, placed, setCameraLayout, useCamera } from '@/recording/camera';
 import { useBoardStore } from '@/state/boardStore';
 import { useFrameOnShow } from '@/workshop/onShow';
 import { usePresentation } from '@/workshop/presentation';
@@ -49,7 +49,12 @@ export function PresenterCamera() {
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { mode, startX: event.clientX, startY: event.clientY, from: layout };
+    gesture.current = {
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      from: placed(layout, slideAspect),
+    };
   };
   const move = (event: PointerEvent<HTMLElement>) => {
     const now = gesture.current;
@@ -59,7 +64,7 @@ export function PresenterCamera() {
     if (now.mode === 'move') {
       setCameraLayout({ x: now.from.x + dx, y: now.from.y + dy }, slideAspect);
     } else {
-      setCameraLayout({ w: now.from.w + dx }, slideAspect);
+      setCameraLayout({ x: now.from.x, y: now.from.y, w: now.from.w + dx }, slideAspect);
     }
   };
   const end = () => {

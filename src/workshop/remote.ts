@@ -22,6 +22,7 @@ import { cleanCommand, type RemoteCommand, type RemotePanel } from '@shared/remo
 import type { SentTrail } from './audience';
 import { closeAudience, isTouchDevice, openAudience } from './audienceHere';
 import { stepPresentation, stopPresentation, usePresentation } from './presentation';
+import { onPlayingChange, playingIds, playOnSlide } from './slideMedia';
 import { playingMedia, watchLaser, watchMedia, type MediaState } from './showFeed';
 
 /**
@@ -106,6 +107,7 @@ function panel(): RemotePanel {
     mic: camera.mic !== null,
     slideSound: camera.slideSound,
     layout: camera.layout,
+    playing: playingIds(),
     resolution: recorder.resolution,
     recording: recorder.state,
     recordedMs: recordedMs(recorder),
@@ -148,6 +150,7 @@ function watchState(send: () => void, controls: boolean): () => void {
     }),
     useCamera.subscribe(later),
     useRecorder.subscribe(later),
+    onPlayingChange(later),
   ];
   return () => {
     if (timer) clearTimeout(timer);
@@ -212,6 +215,10 @@ function perform(command: RemoteCommand): void {
       for (const point of command.points) addLaserPoint(point, true, now - point.age);
       return;
     }
+    case 'media':
+      return playOnSlide(command.id, command.on, () =>
+        setNotice('The browser there wants a touch first: press play on that device once.'),
+      );
     case 'end':
       return stopPresentation();
   }

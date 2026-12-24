@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cameraRect, tidyLayout, MAX_W, MIN_W } from '@/recording/camera';
+import {
+  cameraRect,
+  DEFAULT_LAYOUT,
+  FOOT_GAP,
+  MAX_W,
+  MIN_W,
+  setCameraLayout,
+  tidyLayout,
+  useCamera,
+} from '@/recording/camera';
 import { chooseCodecs, RESOLUTIONS } from '@/recording/formats';
 
 describe('the camera on the slide', () => {
@@ -26,6 +35,26 @@ describe('the camera on the slide', () => {
     expect(small).toEqual({ x: 410, y: 132.5, w: 160, h: 90 });
     expect(big.w / small.w).toBe(2);
     expect(big.h / big.w).toBeCloseTo(9 / 16);
+  });
+
+  it('starts at the middle of the foot of the slide, with a gap, for any shape of either', () => {
+    for (const shape of ['circle', 'wide'] as const) {
+      for (const slide of [
+        { x: 0, y: 0, w: 1600, h: 900 },
+        { x: 30, y: 10, w: 800, h: 600 },
+      ]) {
+        const box = cameraRect(tidyLayout({ ...DEFAULT_LAYOUT, shape }), slide);
+        expect(box.x + box.w / 2).toBeCloseTo(slide.x + slide.w / 2);
+        expect(box.y + box.h).toBeCloseTo(slide.y + slide.h * (1 - FOOT_GAP));
+      }
+    }
+  });
+
+  it('stays where it is put once moved, and centred when only its shape is chosen', () => {
+    setCameraLayout({ shape: 'wide' });
+    expect(useCamera.getState().layout.auto).toBe(true);
+    setCameraLayout({ x: 0.1, y: 0.1 });
+    expect(useCamera.getState().layout).toMatchObject({ x: 0.1, y: 0.1, auto: false });
   });
 
   it('falls back to the default shape for one it does not know', () => {

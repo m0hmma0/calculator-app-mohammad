@@ -298,7 +298,7 @@ export function AudienceView({
           usePresence.setState({ clockOffset: message.clockOffset });
           // The board's web pages show what the presenter does in them.
           usePages.setState({ forcedViewer: message.person });
-          useEmbeds.setState({ started: message.started });
+          useEmbeds.setState({ started: message.started, paused: message.paused });
           if (useBoardStore.getState().page !== message.page) {
             useBoardStore.getState().setPage(message.page);
           }

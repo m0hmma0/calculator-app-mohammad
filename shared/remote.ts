@@ -13,6 +13,8 @@ export interface CameraPlace {
   y: number;
   w: number;
   shape: CameraShapeName;
+  /** Not placed by hand: at the middle of the slide's foot. */
+  auto?: boolean;
 }
 
 export type RemoteCommand =
@@ -25,6 +27,8 @@ export type RemoteCommand =
   | { do: 'celebrate'; kind: string }
   /** The finger on the remote's slide, in board units; `start` begins a new mark. */
   | { do: 'laser'; start: boolean; points: Array<{ x: number; y: number; age: number }> }
+  /** Plays or pauses a video or sound on the slide on show. */
+  | { do: 'media'; id: string; on: boolean }
   | { do: 'end' };
 
 export type RecordingName = 'idle' | 'starting' | 'recording' | 'paused' | 'finishing' | 'done';
@@ -38,6 +42,8 @@ export interface RemotePanel {
   mic: boolean;
   slideSound: boolean;
   layout: CameraPlace;
+  /** The videos and sounds playing there, by their ids. */
+  playing: string[];
   resolution: 720 | 1080;
   recording: RecordingName;
   /** Recorded so far, in milliseconds, when this was sent. */
@@ -48,6 +54,8 @@ export interface RemotePanel {
 
 /** Laser points in one message, at most. */
 export const MAX_LASER_POINTS = 60;
+const MAX_ID = 64;
+const MAX_PLAYING = 50;
 
 const SHAPES: readonly string[] = ['circle', 'square', 'wide'];
 const RECORDING: readonly string[] = [
@@ -70,6 +78,7 @@ function cleanLayout(raw: unknown): Partial<CameraPlace> {
   if (isNumber(value.y)) out.y = fraction(value.y);
   if (isNumber(value.w)) out.w = fraction(value.w);
   if (SHAPES.includes(value.shape as string)) out.shape = value.shape as CameraShapeName;
+  if (typeof value.auto === 'boolean') out.auto = value.auto;
   return out;
 }
 
@@ -117,6 +126,12 @@ export function cleanCommand(raw: unknown): RemoteCommand | null {
         }));
       return points.length > 0 ? { do: 'laser', start: value.start === true, points } : null;
     }
+    case 'media':
+      return typeof value.id === 'string' &&
+        value.id.length <= MAX_ID &&
+        typeof value.on === 'boolean'
+        ? { do: 'media', id: value.id, on: value.on }
+        : null;
     case 'end':
       return { do: 'end' };
     default:
@@ -139,7 +154,13 @@ export function cleanPanel(raw: unknown): RemotePanel | null {
       y: layout.y ?? 0,
       w: layout.w ?? 0.2,
       shape: layout.shape ?? 'circle',
+      auto: layout.auto ?? false,
     },
+    playing: Array.isArray(value.playing)
+      ? value.playing
+          .filter((id): id is string => typeof id === 'string' && id.length <= MAX_ID)
+          .slice(0, MAX_PLAYING)
+      : [],
     resolution: value.resolution === 720 ? 720 : 1080,
     recording: RECORDING.includes(value.recording as string)
       ? (value.recording as RecordingName)

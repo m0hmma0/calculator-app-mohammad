@@ -143,9 +143,10 @@ test('the camera shows on the audience slide, and is moved, sized and shaped fro
   await expect(page.getByTestId('presenter-camera')).toBeVisible();
   await expect(audience.getByTestId('audience-camera')).toBeVisible();
   await expect.poll(async () => (await cameraOnSlide(audience)).playing).toBe(true);
-  // It starts at the bottom right, round.
+  // It starts at the middle of the slide's foot, round: a fifth of its width.
   const start = await cameraOnSlide(audience);
-  expect(start.left).toBeGreaterThan(0.5);
+  expect(start.left).toBeCloseTo(0.4, 1);
+  expect(start.top).toBeGreaterThan(0.5);
   expect(start.aspect).toBeCloseTo(1, 1);
 
   // Dragged to the top left here, it goes there on the audience slide too.
@@ -376,7 +377,7 @@ test('the camera sits over a video on the slide, not behind it', async ({ page }
   await page.evaluate(() =>
     localStorage.setItem(
       'sabboura:camera-layout',
-      JSON.stringify({ x: 0.3, y: 0.3, w: 0.4, shape: 'square' }),
+      JSON.stringify({ x: 0.3, y: 0.3, w: 0.4, shape: 'square', auto: false }),
     ),
   );
   await page.reload();

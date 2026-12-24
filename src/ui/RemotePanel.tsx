@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { EFFECTS } from '@/fun/effects';
+import type { BoardElement } from '@/model/element';
 import { STAMPS } from '@/model/stamps';
 import { CAMERA_SHAPES } from '@/recording/camera';
 import { clockText } from '@/recording/recorder';
@@ -207,6 +208,41 @@ export function RemoteExtras({
           ))}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Play and pause for each video and sound on the slide; they are heard there, not here. */
+export function RemoteMedia({
+  media,
+  playing,
+  onCommand,
+}: {
+  media: readonly BoardElement[];
+  playing: readonly string[];
+  onCommand: (command: RemoteCommand) => void;
+}) {
+  if (media.length === 0) return null;
+  return (
+    <div className={styles.pills} role="group" aria-label="Videos and sounds">
+      {media.map(({ id, embed }) => {
+        const on = playing.includes(id);
+        const name = embed?.title || embed?.site || (embed?.media === 'audio' ? 'Sound' : 'Video');
+        return (
+          <button
+            key={id}
+            type="button"
+            className={`${styles.pill} ${styles.media}`}
+            aria-pressed={on}
+            aria-label={`${on ? 'Pause' : 'Play'} ${name}`}
+            data-testid="remote-media"
+            onClick={() => onCommand({ do: 'media', id, on: !on })}
+          >
+            <span aria-hidden="true">{on ? '❚❚' : '▶'}</span>
+            <span className={styles.mediaName}>{name}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

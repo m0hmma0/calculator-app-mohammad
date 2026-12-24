@@ -49,6 +49,8 @@ export type ToAudience =
       person: string;
       /** Other sites' players started here, which start there instead. */
       started: readonly string[];
+      /** Those of them paused from the remote control. */
+      paused: readonly string[];
       /** The presenter's camera on the slide, while it is on; its picture comes apart. */
       camera: CameraLayout | null;
     }
@@ -165,6 +167,7 @@ function feed(channel: BroadcastChannel, opened: Window): () => void {
       clockOffset: usePresence.getState().clockOffset,
       person: myPerson(),
       started: useEmbeds.getState().started,
+      paused: useEmbeds.getState().paused,
       camera: useCamera.getState().stream ? useCamera.getState().layout : null,
     };
   };

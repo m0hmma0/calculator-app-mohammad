@@ -2,13 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { RoomConnection } from '@/collab/connection';
 import { REMOTE_ORIGIN } from '@/doc/board';
+import { silenceEffects } from '@/fun/effects';
 import { openAudienceDocument, useBoardStore } from '@/state/boardStore';
 import { useNotesScroll } from '@/workshop/notesScroll';
 import { framesInOrder } from '@/workshop/presentation';
+import { slidePlayers } from '@/workshop/slideMedia';
 import { remoteChannelName, type FromRemote, type ToRemote } from '@/workshop/remote';
 import type { RemoteAction, RemoteState } from '@shared/collab';
 import type { RemoteCommand } from '@shared/remote';
-import { EndButton, PartToggles, RemoteExtras, useParts } from '@/ui/RemotePanel';
+import { EndButton, PartToggles, RemoteExtras, RemoteMedia, useParts } from '@/ui/RemotePanel';
 import { RemoteSlide, type RemoteMode } from '@/ui/RemoteSlide';
 import { SlidePicture } from '@/ui/SlidePicture';
 import styles from './RemoteView.module.css';
@@ -44,6 +46,7 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
 
   useEffect(() => {
     document.title = 'Remote control — Sabboura';
+    silenceEffects();
     const doc = openAudienceDocument();
 
     if (boardId) {
@@ -173,6 +176,11 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
         <aside className={styles.side}>
           {panel ? (
             <>
+              <RemoteMedia
+                media={slidePlayers(elements, frame.id)}
+                playing={panel.playing}
+                onCommand={command}
+              />
               <PartToggles parts={parts} onChange={setPart} mode={mode} onMode={setMode} />
               <RemoteExtras
                 parts={parts}
@@ -184,7 +192,10 @@ export function RemoteView({ remoteKey, boardId }: { remoteKey: string; boardId:
             </>
           ) : null}
           {parts.next ? (
-            <figure className={styles.next}>
+            <figure
+              className={styles.next}
+              style={{ aspectRatio: next ? `${next.w} / ${next.h}` : '16 / 9' }}
+            >
               {next ? (
                 <SlidePicture
                   frame={next}

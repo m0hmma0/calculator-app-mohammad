@@ -485,7 +485,8 @@ within it while presenting.
   phone or in another tab it is presenter view — the slide, the next one, the notes, a
   clock — with big Previous and Next buttons (or a swipe), and presenter view's other
   controls: the camera (moved, sized and shaped by its outline), pausing and stopping a
-  recording, the laser, stamps, celebrations, Audience and End. No sign-in; it works only
+  recording, playing and pausing the slide's videos and sounds (the remote itself is
+  silent), the laser, stamps, celebrations, Audience and End. No sign-in; it works only
   while that presentation runs. On the signed-out board, only in another tab of the same
   browser.
 - **Presentation.** **Present frames**, on the controls. Frames play in their numbers' order (see

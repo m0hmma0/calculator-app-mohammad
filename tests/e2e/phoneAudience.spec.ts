@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { recordWebm, toneWav } from './mediaFixtures';
 
 /**
  * Asked for on 24 December: on a phone, Audience fills the same page (a new tab would
@@ -67,6 +68,9 @@ test.describe('on a phone', () => {
     const camera = page.getByTestId('presenter-camera');
     await expect(camera).toBeVisible();
     await expect(page.getByTestId('presenter-camera-size')).toBeHidden();
+    // Where it starts: the middle of the foot of the slide.
+    const place = (await camera.boundingBox())!;
+    expect(place.x + place.width / 2).toBeCloseTo(195, 0);
     await expect
       .poll(() =>
         camera
@@ -145,7 +149,7 @@ test.describe('on a phone', () => {
     await remote.mouse.down();
     await remote.mouse.move(slide.x + 5, slide.y + 5, { steps: 8 });
     await remote.mouse.up();
-    await expect.poll(async () => (await camera.boundingBox())!.x).toBeLessThan(before.x - 100);
+    await expect.poll(async () => (await camera.boundingBox())!.x).toBeLessThan(before.x - 50);
     // That drag moved the camera, not the slides.
     await expect(remote.getByTestId('remote-slide')).toHaveText(/Slide 1 of 2/);
 
@@ -182,4 +186,109 @@ test('on a computer Audience is still a window of its own', async ({ page }) => 
   const audience = await opened;
   await expect(audience.getByTestId('audience')).toBeVisible();
   await expect(page.getByTestId('presenter-notes')).toBeVisible();
+});
+
+// Asked for on 24 December: videos and sounds are played from the remote, and heard only
+// where they are presented.
+test('the remote plays and pauses the slide’s videos and sounds, silently itself', async ({
+  page,
+}) => {
+  // YouTube is not reached from the tests: a page that notes what it is told.
+  await page.context().route(/youtube-nocookie\.com/, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<script>addEventListener('message', (e) => (document.title += e.data))</script>`,
+    }),
+  );
+  await page.goto('/');
+  await expect(page.getByTestId('board-canvas')).toBeVisible();
+  const importFile = async (name: string, mimeType: string, buffer: Buffer) => {
+    await page.getByTestId('insert-menu').click();
+    await page.getByTestId('insert-import').click();
+    await page.getByTestId('import-file').setInputFiles({ name, mimeType, buffer });
+  };
+  await importFile('Clip.webm', 'video/webm', await recordWebm(page));
+  await expect(page.getByTestId('layers').locator('li')).toHaveCount(1);
+  await importFile('Song.wav', 'audio/wav', toneWav(20));
+  await expect(page.getByTestId('layers').locator('li')).toHaveCount(2);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+  });
+  await expect(page.getByTestId('layers').locator('li')).toHaveCount(3);
+  await page.mouse.click(1100, 690);
+  await drag(page, 'KeyF', [10, 10], [1150, 700]);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('present-start').click();
+
+  await page.context().addInitScript(() => {
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor() {
+        super();
+        document.documentElement.dataset.sounded = 'yes';
+      }
+    };
+  });
+  await page.getByTestId('remote-open').click();
+  const link = await page.getByTestId('remote-link').inputValue();
+  await page.getByTestId('remote-done').click();
+  const remote = await page.context().newPage();
+  await remote.goto(link);
+  await expect(remote.getByTestId('remote-media')).toHaveCount(3);
+
+  const playing = (kind: string) =>
+    page
+      .locator(`${kind}[data-element-id]`)
+      .evaluate((media: HTMLMediaElement) => !media.paused && !media.muted);
+  const song = remote.getByRole('button', { name: /Song/ });
+  await song.click();
+  await expect.poll(() => playing('audio')).toBe(true);
+  await expect(song).toHaveAttribute('aria-pressed', 'true');
+  // Starting the video pauses the sound, and the remote says so.
+  await remote.getByRole('button', { name: /Clip/ }).click();
+  await expect.poll(() => playing('video')).toBe(true);
+  await expect(song).toHaveAttribute('aria-pressed', 'false');
+  await song.click();
+  await expect.poll(() => playing('audio')).toBe(true);
+  await expect(song).toHaveAttribute('aria-pressed', 'true');
+  await song.click();
+  await expect.poll(() => playing('audio')).toBe(false);
+
+  const tube = remote.getByRole('button', { name: /YouTube/ });
+  await tube.click();
+  const player = page.frameLocator('iframe[src*="youtube"]');
+  await expect(player.locator('html')).toBeAttached();
+  await expect(tube).toHaveAttribute('aria-pressed', 'true');
+  const told = () =>
+    page
+      .frames()
+      .find((frame) => frame.url().includes('youtube'))!
+      .title();
+  await page
+    .frames()
+    .find((frame) => frame.url().includes('youtube'))!
+    .waitForLoadState();
+  await tube.click();
+  await expect.poll(told).toContain('pauseVideo');
+  await expect(tube).toHaveAttribute('aria-pressed', 'false');
+  await tube.click();
+  await expect.poll(told).toContain('playVideo');
+
+  // A celebration from the remote is heard there too, and nothing is played here.
+  await remote.getByTestId('remote-show-celebrations').click();
+  await remote.getByTestId('remote-celebrate-applause').click();
+  await expect(page.getByTestId('celebration-play').first()).toBeAttached();
+  await remote.waitForTimeout(500);
+  expect(await remote.evaluate(() => document.documentElement.dataset.sounded)).toBeUndefined();
+  await expect(remote.locator('video, audio, iframe')).toHaveCount(0);
+
+  // The next slide's picture is small, in the slide's own shape.
+  const next = (await remote
+    .getByTestId('remote-next')
+    .or(remote.getByText('End of the slides'))
+    .first()
+    .boundingBox())!;
+  expect(next.width).toBeLessThan(230);
 });
