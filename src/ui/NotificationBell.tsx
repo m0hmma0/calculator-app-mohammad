@@ -24,7 +24,7 @@ function when(at: number): string {
  * against the address and shown here, including ones from before this person ever
  * signed in.
  */
-export function NotificationBell() {
+export function NotificationBell({ onUnread }: { onUnread?: (count: number) => void }) {
   const [items, setItems] = useState<NotificationRecord[]>([]);
   const [open, setOpen] = useState(false);
 
@@ -52,6 +52,8 @@ export function NotificationBell() {
   }, []);
 
   const unread = items.filter((item) => item.readAt === null).length;
+  // Told to whoever holds the bell, for when it is out of sight in a phone's menu.
+  useEffect(() => onUnread?.(unread), [unread, onUnread]);
 
   const toggle = () => {
     const next = !open;

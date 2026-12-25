@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { ROLE_LABEL, type FolderContents, type LinkInfo } from '@shared/sharing';
 import { api, ApiError } from '@/api/client';
 import { Link, useRouter } from '@/router/router';
+import { useSettings } from '@/settings/settings';
 import { guestIdentity, setGuestName, setShareLink } from '@/sharing/linkSession';
 import { useWorkspace } from '@/state/workspaceStore';
-import { Thumbnail } from './Dashboard';
+import { BoardIcon, FolderIcon, Thumbnail, ViewSwitch } from './Dashboard';
 import { SignIn } from './SignIn';
 import styles from './Shared.module.css';
 
@@ -143,6 +144,7 @@ export function LinkLanding({ token }: { token: string }) {
 /** A folder someone can open but does not own: its boards and subfolders, nothing to edit. */
 export function SharedFolder({ folderId }: { folderId: string }) {
   const signedIn = useWorkspace((state) => state.account !== null);
+  const compact = useSettings((state) => state.settings.dashboard.view === 'list');
   const [contents, setContents] = useState<FolderContents | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -178,11 +180,12 @@ export function SharedFolder({ folderId }: { folderId: string }) {
         ) : null}
         <h1>{contents.folder.name}</h1>
         <span className={styles.role}>{ROLE_LABEL[contents.role]}</span>
+        <ViewSwitch />
       </header>
       {contents.folders.length + contents.boards.length === 0 ? (
         <p className={styles.muted}>Nothing in here yet.</p>
       ) : (
-        <div className={styles.grid}>
+        <div className={compact ? styles.list : styles.grid} data-view={compact ? 'list' : 'tiles'}>
           {contents.folders.map((folder) => (
             <Link
               key={folder.id}
@@ -190,7 +193,7 @@ export function SharedFolder({ folderId }: { folderId: string }) {
               className={styles.card}
             >
               <span className={styles.folderIcon} aria-hidden="true">
-                ▸
+                <FolderIcon size={compact ? 22 : undefined} />
               </span>
               <span className={styles.title}>{folder.name}</span>
             </Link>
@@ -202,9 +205,15 @@ export function SharedFolder({ folderId }: { folderId: string }) {
               className={styles.card}
               data-testid={`shared-board-${board.id}`}
             >
-              <span className={styles.thumb}>
-                <Thumbnail url={board.thumbnailUrl} />
-              </span>
+              {compact ? (
+                <span className={styles.boardIcon}>
+                  <BoardIcon />
+                </span>
+              ) : (
+                <span className={styles.thumb}>
+                  <Thumbnail url={board.thumbnailUrl} />
+                </span>
+              )}
               <span className={styles.title}>{board.title}</span>
             </Link>
           ))}

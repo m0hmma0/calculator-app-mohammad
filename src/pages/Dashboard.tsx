@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type DragEvent,
   type ReactNode,
   type RefObject,
@@ -118,8 +119,44 @@ const SORT_LABEL: Record<DashboardSettings['sort'], string> = {
   name: 'Name',
 };
 
+/** Tiles or a compact list: one choice, for one's own boards and shared ones. */
+export function ViewSwitch() {
+  const compact = useSettings((state) => state.settings.dashboard.view === 'list');
+  return (
+    <div className={styles.viewSwitch} role="group" aria-label="Show as">
+      <button
+        type="button"
+        aria-pressed={!compact}
+        data-testid="view-tiles"
+        title="Tiles, with a picture of each board"
+        onClick={() => setDashboard({ view: 'tiles' })}
+      >
+        Tiles
+      </button>
+      <button
+        type="button"
+        aria-pressed={compact}
+        data-testid="view-list"
+        title="A compact list, in columns"
+        onClick={() => setDashboard({ view: 'list' })}
+      >
+        List
+      </button>
+    </div>
+  );
+}
+
+/** As wide as a phone held upright; the stylesheet folds the menu away at the same width. */
+const PHONE = '(max-width: 760px)';
+const watchPhone = (tell: () => void) => {
+  const query = matchMedia(PHONE);
+  query.addEventListener('change', tell);
+  return () => query.removeEventListener('change', tell);
+};
+const usePhone = () => useSyncExternalStore(watchPhone, () => matchMedia(PHONE).matches);
+
 /** Boards and folders other people have shared with this account, by email. */
-function SharedList() {
+function SharedList({ compact }: { compact: boolean }) {
   const [items, setItems] = useState<SharedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -154,12 +191,36 @@ function SharedList() {
     );
   }
   return (
-    <div className={styles.grid}>
+    <div className={compact ? styles.list : styles.grid} data-view={compact ? 'list' : 'tiles'}>
       {items.map((item) => {
         const to =
           item.type === 'board'
             ? ({ name: 'board', boardId: item.id } as const)
             : ({ name: 'folder', folderId: item.id } as const);
+        if (compact) {
+          return (
+            <article
+              key={`${item.type}:${item.id}`}
+              className={styles.row}
+              data-testid={`shared-item-${item.id}`}
+            >
+              <Link
+                to={to}
+                className={`${styles.rowIcon} ${item.type === 'folder' ? styles.folderRowIcon : ''}`}
+                aria-hidden="true"
+                tabIndex={-1}
+              >
+                {item.type === 'board' ? <BoardIcon /> : <FolderIcon size={22} />}
+              </Link>
+              <div className={styles.cardFoot}>
+                <Link to={to} className={styles.cardTitle}>
+                  {item.title}
+                </Link>
+                <span className={styles.rowMeta}>{ROLE_LABEL[item.role]}</span>
+              </div>
+            </article>
+          );
+        }
         return (
           <article
             key={`${item.type}:${item.id}`}
@@ -330,7 +391,7 @@ function FolderMoveSelect({
 }
 
 /** A folder, closed: an outline for rows, filled for tiles. */
-const FolderIcon = ({ size = 54 }: { size?: number }) => (
+export const FolderIcon = ({ size = 54 }: { size?: number }) => (
   <svg width={size} height={(size * 44) / 54} viewBox="0 0 54 44" aria-hidden="true">
     <path
       d="M3 8a4 4 0 0 1 4-4h13l5 6h22a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"
@@ -350,7 +411,9 @@ const PinIcon = () => (
 
 /** A card's actions: laid out under a tile; folded behind "⋯" on a row of the list. */
 function Actions({ compact, children }: { compact: boolean; children: ReactNode }) {
-  if (!compact) return <div className={styles.cardActions}>{children}</div>;
+  const phone = usePhone();
+  // On a phone's small tiles too, where six buttons would be larger than the picture.
+  if (!compact && !phone) return <div className={styles.cardActions}>{children}</div>;
   return <RowMenu>{children}</RowMenu>;
 }
 
@@ -639,7 +702,7 @@ function BoardCard({
   );
 }
 
-const BoardIcon = () => (
+export const BoardIcon = () => (
   <svg width="22" height="18" viewBox="0 0 22 18" aria-hidden="true">
     <rect
       x="1"
@@ -718,6 +781,20 @@ export function Dashboard({ view }: { view: View }) {
   const compact = dashboard.view === 'list';
   const [query, setQuery] = useState('');
   const [starredOnly, setStarredOnly] = useState(false);
+  // On a phone the menu is folded away behind a button (25 December).
+  const [menu, setMenu] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenu(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [menu]);
 
   useEffect(() => {
     // Coming back from a board, titles and thumbnails may have moved on.
@@ -889,7 +966,18 @@ export function Dashboard({ view }: { view: View }) {
 
   return (
     <div className={styles.layout} data-testid="dashboard">
-      <aside className={styles.sidebar}>
+      {menu ? (
+        <div className={styles.shade} data-testid="menu-shade" onClick={() => setMenu(false)} />
+      ) : null}
+      <aside
+        id="dashboard-menu"
+        className={styles.sidebar}
+        data-open={menu ? 'true' : undefined}
+        // Going somewhere from it closes it.
+        onClick={(event) => {
+          if ((event.target as Element).closest('a, [data-closes-menu]')) setMenu(false);
+        }}
+      >
         <div className={styles.account}>
           {workspace.account?.picture ? (
             <img src={workspace.account.picture} alt="" className={styles.avatar} />
@@ -899,7 +987,7 @@ export function Dashboard({ view }: { view: View }) {
           <span className={styles.accountName} data-testid="account-name">
             {workspace.account?.name ?? workspace.account?.email ?? 'Signed in'}
           </span>
-          <NotificationBell />
+          <NotificationBell onUnread={setUnread} />
           <button
             type="button"
             className={styles.signOut}
@@ -916,6 +1004,7 @@ export function Dashboard({ view }: { view: View }) {
             className={styles.navItem}
             aria-current={view.kind === 'folder' && !view.folderId ? 'page' : undefined}
             data-testid="nav-all"
+            onClick={() => setStarredOnly(false)}
           >
             All boards
           </Link>
@@ -924,6 +1013,7 @@ export function Dashboard({ view }: { view: View }) {
             className={styles.navItem}
             aria-pressed={starredOnly}
             data-testid="nav-starred"
+            data-closes-menu
             onClick={() => setStarredOnly((current) => !current)}
           >
             Starred
@@ -968,6 +1058,26 @@ export function Dashboard({ view }: { view: View }) {
 
       <main className={styles.main}>
         <header className={styles.toolbar}>
+          <button
+            type="button"
+            ref={menuButton}
+            className={styles.menuButton}
+            aria-label={unread > 0 ? `Menu, ${unread} new notifications` : 'Menu'}
+            aria-expanded={menu}
+            aria-controls="dashboard-menu"
+            data-testid="menu-open"
+            onClick={() => setMenu(true)}
+          >
+            <svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true">
+              <path
+                d="M1 1h16M1 7h16M1 13h16"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+            {unread > 0 ? <span className={styles.menuDot} /> : null}
+          </button>
           <nav className={styles.breadcrumb} data-testid="breadcrumb" aria-label="Breadcrumb">
             <Link to={view.kind === 'archive' ? { name: 'archive' } : { name: 'dashboard' }}>
               {view.kind === 'trash'
@@ -986,40 +1096,26 @@ export function Dashboard({ view }: { view: View }) {
                 <Link to={{ name: 'folder', folderId: folder.id }}>{folder.name}</Link>
               </span>
             ))}
+            {starredOnly ? <span className={styles.starredNote}> · Starred</span> : null}
           </nav>
 
-          <input
-            type="search"
-            className={styles.search}
-            placeholder="Search boards…"
-            value={query}
-            aria-label="Search boards"
-            data-testid="search"
-            onChange={(event) => setQuery(event.target.value)}
-          />
+          {/* It searches one's own boards. */}
+          {view.kind === 'shared' ? null : (
+            <input
+              type="search"
+              className={styles.search}
+              placeholder="Search boards…"
+              value={query}
+              aria-label="Search boards"
+              data-testid="search"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
 
+          {view.kind === 'shared' ? <ViewSwitch /> : null}
           {arranging ? (
             <div className={styles.arrange}>
-              <div className={styles.viewSwitch} role="group" aria-label="Show as">
-                <button
-                  type="button"
-                  aria-pressed={!compact}
-                  data-testid="view-tiles"
-                  title="Tiles, with a picture of each board"
-                  onClick={() => setDashboard({ view: 'tiles' })}
-                >
-                  Tiles
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={compact}
-                  data-testid="view-list"
-                  title="A compact list, in columns"
-                  onClick={() => setDashboard({ view: 'list' })}
-                >
-                  List
-                </button>
-              </div>
+              <ViewSwitch />
               <label className={styles.sort}>
                 <span>Boards by</span>
                 <select
@@ -1185,7 +1281,7 @@ export function Dashboard({ view }: { view: View }) {
         ) : null}
 
         {view.kind === 'shared' ? (
-          <SharedList />
+          <SharedList compact={compact} />
         ) : boardCards.length === 0 && folderCards.length === 0 ? (
           <p className={styles.blank} data-testid="empty-state">
             {view.kind === 'trash'

@@ -84,3 +84,11 @@
   color: var(--text-muted);
   font-size: 12.5px;
 }
+
+/* In a phone's menu, which would cut a list starting at the bell. */
+@media (max-width: 760px) {
+  .menu {
+    left: -56px;
+    width: min(274px, calc(86vw - 40px));
+  }
+}

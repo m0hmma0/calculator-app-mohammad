@@ -155,3 +155,41 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.folderIcon {
+  color: var(--shape-3);
+}
+
+/* The compact list, as on one's own boards. */
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 18px;
+}
+
+.list .card {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 10px;
+}
+
+.list .folderIcon {
+  aspect-ratio: auto;
+  border: 0;
+}
+
+.boardIcon {
+  display: inline-flex;
+  color: var(--accent-ink);
+}
+
+@media (max-width: 760px) {
+  .folder {
+    padding: 12px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+}

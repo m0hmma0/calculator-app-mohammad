@@ -588,3 +588,11 @@ whiteboard it acts as a remote control immediately"). The links stay, for one-of
 - The same account on two devices is asked (`RemoteOffer.tsx`), on the boards page and on
   the board. Yes is kept per tab (`standingRemote.ts`), and the board comes back at the end.
 - Leaving a board for another page in the app now ends its presentation; it never had.
+
+The boards page on a phone (25 December, reported: the menu took half the screen, and no
+choice of tiles or list). A rule hiding the sidebar on phones had always lost to a later
+one of the same weight. Up to 760 px wide the sidebar is now a drawer behind a Menu button
+(with a dot for unread notifications), tiles are two across, and a tile's actions are
+behind "⋯". Those rules stand last in `Dashboard.module.css`, so they win. Tiles / List
+(`ViewSwitch`) is now also on Shared with me and in shared folders, on every device; it is
+the account's one setting, so it is the same on all its devices.

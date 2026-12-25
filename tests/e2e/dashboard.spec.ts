@@ -237,3 +237,81 @@ test('the API keeps one account from archiving or ordering another’s', async (
   });
   expect(attempt.status).toBe(404);
 });
+
+// 25 December: on a phone the menu took half the page, and shared boards had no list.
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 384, height: 700 }, isMobile: true, hasTouch: true });
+
+  test('the menu is folded away behind a button, and the boards have the page', async ({
+    page,
+  }) => {
+    const account = newAccount('phone-menu');
+    await signIn(page, account);
+    await boardsByApi(account, ['One', 'Two', 'Three']);
+    await page.goto('/');
+    await expect(boardCards(page)).toHaveCount(3);
+    await expect(page.getByTestId('nav-shared')).toBeHidden();
+    const first = (await boardCards(page).first().boundingBox())!;
+    const second = (await boardCards(page).nth(1).boundingBox())!;
+    expect(first.y).toBeLessThan(200);
+    // Two across, inside the page.
+    expect(second.y).toBeCloseTo(first.y, 0);
+    expect(second.x + second.width).toBeLessThanOrEqual(384);
+
+    // The menu opens, and closes by a tap outside it or by going somewhere.
+    await page.getByTestId('menu-open').tap();
+    await expect(page.getByTestId('nav-shared')).toBeVisible();
+    await page.getByTestId('menu-shade').tap({ position: { x: 370, y: 400 } });
+    await expect(page.getByTestId('nav-shared')).toBeHidden();
+    await page.getByTestId('menu-open').tap();
+    await page.getByTestId('nav-archive').tap();
+    await expect(page.getByTestId('breadcrumb')).toHaveText('Archive');
+    await expect(page.getByTestId('nav-shared')).toBeHidden();
+
+    // A tile's actions are behind "⋯".
+    await page.goto('/');
+    await boardCards(page).first().getByTestId('row-menu').tap();
+    await boardCards(page)
+      .first()
+      .getByTestId(/^archive-/)
+      .tap();
+    await expect(boardCards(page)).toHaveCount(2);
+  });
+
+  test('tiles or a list for shared boards and in shared folders too', async ({ page }) => {
+    const owner = newAccount('phone-owner');
+    const account = newAccount('phone-shared');
+    const token = await tokenFor(owner);
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch(`${API}${path}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(response.ok).toBe(true);
+      return response.json();
+    };
+    const { folder } = (await post('/api/folders', { name: 'Lessons' })) as {
+      folder: { id: string };
+    };
+    await post('/api/boards', { title: 'Inside', folderId: folder.id });
+    await post(`/api/shares/folder/${folder.id}/people`, {
+      email: `${account.uid}@example.test`,
+      role: 'viewer',
+    });
+
+    await signIn(page, account);
+    await page.getByTestId('menu-open').tap();
+    await page.getByTestId('nav-shared').tap();
+    const item = page.getByTestId(`shared-item-${folder.id}`);
+    await expect(item).toBeVisible();
+    const tile = (await item.boundingBox())!.height;
+    await page.getByTestId('view-list').tap();
+    await expect.poll(async () => (await item.boundingBox())!.height).toBeLessThan(tile / 2);
+    // The choice holds inside the folder.
+    await item.getByText('Lessons').tap();
+    await expect(page.getByTestId('shared-folder').locator('[data-view="list"]')).toBeVisible();
+    await page.getByTestId('view-tiles').tap();
+    await expect(page.getByTestId('shared-folder').locator('[data-view="tiles"]')).toBeVisible();
+  });
+});

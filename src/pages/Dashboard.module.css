@@ -6,15 +6,6 @@
   background: var(--canvas-bg);
 }
 
-@media (max-width: 760px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sidebar {
-    display: none;
-  }
-}
-
 .sidebar {
   border-right: 1px solid var(--border);
   background: var(--surface);
@@ -395,6 +386,8 @@
 .folderThumb {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
   color: var(--shape-3);
   text-decoration: none;
@@ -546,7 +539,8 @@
 }
 
 /* Folders keep their tiles' colour. */
-[data-testid^='folder-card-'] .rowIcon {
+[data-testid^='folder-card-'] .rowIcon,
+.folderRowIcon {
   color: var(--shape-3);
 }
 
@@ -639,4 +633,170 @@
   background: var(--surface-2);
   color: var(--text-2);
   font-size: 13.5px;
+}
+
+.menuButton,
+.starredNote {
+  display: none;
+}
+
+/*
+ * On a phone the boards have the page (25 December): the menu slides in from a button,
+ * and tiles are two across with their actions behind "⋯". Last, so that it wins.
+ */
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 50;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
+    box-sizing: border-box;
+    box-shadow: var(--shadow-2);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.18s ease-out,
+      visibility 0.18s;
+  }
+
+  .sidebar[data-open='true'] {
+    transform: none;
+    visibility: visible;
+  }
+
+  .shade {
+    position: fixed;
+    z-index: 49;
+    inset: 0;
+    background: rgb(16 18 23 / 0.4);
+  }
+
+  .navItem,
+  .treeItem {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font-size: 15px;
+  }
+
+  .sidebarHead button {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  .main {
+    padding: 10px 12px 40px;
+  }
+
+  .toolbar {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .menuButton {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-2);
+    cursor: pointer;
+  }
+
+  .menuDot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--danger);
+  }
+
+  .breadcrumb {
+    flex: 1 1 0;
+    font-weight: 550;
+  }
+
+  .starredNote {
+    display: inline;
+  }
+
+  /* Menu, where you are, New board; then the search; then the rest. */
+  .toolbar .primary {
+    order: 1;
+  }
+
+  .search {
+    order: 2;
+    flex: 1 0 100%;
+    box-sizing: border-box;
+  }
+
+  .toolbar .viewSwitch,
+  .arrange,
+  .toolbar .secondary,
+  .folderMenu {
+    order: 3;
+  }
+
+  /* The choice in the menu says what it is. */
+  .sort span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+
+  .card {
+    position: relative;
+    overflow: visible;
+  }
+
+  .thumb {
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+  }
+
+  .cardFoot {
+    padding-bottom: 9px;
+  }
+
+  .row .cardFoot {
+    padding: 4px 0;
+  }
+
+  .card .rowMenu {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+  }
+
+  .rowMenuButton {
+    min-width: 36px;
+    min-height: 32px;
+  }
+
+  .card .rowMenuButton {
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .rowMenuPanel button {
+    padding: 9px 10px;
+    font-size: 14px;
+  }
 }
