@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import * as Y from 'yjs';
 import { RoomConnection } from '@/collab/connection';
 import { REMOTE_ORIGIN } from '@/doc/board';
@@ -322,10 +322,7 @@ export function RemoteView({
             </>
           ) : null}
           {parts.next ? (
-            <figure
-              className={styles.next}
-              style={{ aspectRatio: next ? `${next.w} / ${next.h}` : '16 / 9' }}
-            >
+            <figure className={styles.next} style={nextBox(next)}>
               {next ? (
                 <SlidePicture
                   frame={next}
@@ -366,6 +363,14 @@ export function RemoteView({
       </nav>
     </main>
   );
+}
+
+/** The next slide's box, in its own shape; sized outright where the browser is too old. */
+function nextBox(next: { w: number; h: number } | null): CSSProperties {
+  const { w, h } = next ?? { w: 16, h: 9 };
+  if (CSS.supports('aspect-ratio', '1')) return { aspectRatio: `${w} / ${h}` };
+  const width = Math.min(200, (200 * w) / h);
+  return { width, height: (width * h) / w };
 }
 
 /** The slide's notes, to read; each slide's scroll is kept. */

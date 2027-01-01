@@ -13,6 +13,52 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // A browser that cannot read the app's code would show an empty page. It gets the
+      // remote control, built for it (src/old), or a word about why there is nothing.
+      // Kept to code such a browser can read.
+      (function () {
+        try {
+          new Function('class A { a = 1; static b = 2 } var c = null; c ??= A?.b');
+          return;
+        } catch (error) {
+          // Too old.
+        }
+        var root = document.getElementById('root');
+        var words = document.createElement('p');
+        words.style.cssText =
+          'margin:auto;padding:24px;max-width:420px;text-align:center;line-height:1.5';
+        root.style.height = '100%';
+        root.appendChild(words);
+        if (/^#remote=[^&]+&b=./.test(location.hash)) {
+          words.textContent = 'Connecting…';
+          window.globalThis = window;
+          // Still these words, so the remote never came up: say why.
+          window.addEventListener('error', function (event) {
+            if (/old-remote/.test(event.filename) && root.contains(words)) {
+              words.textContent =
+                'The remote control could not start here. What went wrong: ' + event.message;
+            }
+          });
+          var style = document.createElement('link');
+          style.rel = 'stylesheet';
+          style.href = '/assets/old-remote.css';
+          document.head.appendChild(style);
+          var script = document.createElement('script');
+          script.src = '/assets/old-remote.js';
+          script.onerror = function () {
+            words.textContent = 'Could not load the remote control. Reload to try again.';
+          };
+          document.body.appendChild(script);
+        } else {
+          words.textContent =
+            'This device’s browser is too old to open Sabboura’s boards, but it can be a remote control: start presenting on another device, press Remote control there, and scan the code with this device’s camera.';
+          window.addEventListener('hashchange', function () {
+            location.reload();
+          });
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

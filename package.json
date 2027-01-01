@@ -6,7 +6,7 @@
   "description": "A collaborative infinite whiteboard for the browser",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && vite build --mode old",
     "build:preview": "vite build --mode preview && node scripts/make-preview.mjs",
     "preview": "vite preview",
     "lint": "eslint .",

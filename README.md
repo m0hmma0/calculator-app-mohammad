@@ -490,6 +490,8 @@ within it while presenting.
   until the presentation ends or it is turned off, through switching apps and back (for
   up to two hours). On the signed-out board, only in another tab of the same
   browser.
+- **Remote control on an old iPad.** A browser too old for the app (iPad software 12 to 14)
+  still opens a Remote control link, in a small build of its own (`src/old`).
 - **Remote control as a permission.** In Share, give an account Remote control on a board
   or a folder: whenever it opens Sabboura it is the remote of whoever presents, and waits
   when nobody does. The same account on a second device is asked instead.

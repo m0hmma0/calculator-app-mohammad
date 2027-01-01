@@ -68,6 +68,8 @@
 
 .stage[inert] {
   opacity: 0.55;
+  /* Where the browser does not know "inert". */
+  pointer-events: none;
 }
 
 .stage {
@@ -370,5 +372,69 @@
 
   .side {
     flex: 1 1 40%;
+  }
+}
+
+/*
+ * An iPad too old for the rest of the app (software 12; `src/old`) has no gaps between
+ * flex items: margins stand in for them.
+ */
+@supports not (inset: 0) {
+  .remote {
+    padding: 8px 10px 10px;
+  }
+
+  .remote button {
+    /* Two quick presses are two slides, not a zoom. */
+    touch-action: manipulation;
+  }
+
+  .remote > * + *,
+  .side > * + *,
+  .extras > * + * {
+    margin-top: 8px;
+  }
+
+  .head > * + * {
+    margin-left: 12px;
+  }
+
+  .step + .step,
+  .media > * + * {
+    margin-left: 8px;
+  }
+
+  .pills {
+    margin-right: -6px;
+    margin-bottom: -6px;
+  }
+
+  .pills > * {
+    margin-right: 6px;
+    margin-bottom: 6px;
+  }
+
+  /* A share of a flexed height is not a height there, and the slide would size itself. */
+  .current {
+    height: 36vh;
+    margin-bottom: 8px;
+  }
+
+  .picture {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .side,
+  .notes {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (orientation: landscape) {
+    .current {
+      height: auto;
+      margin: 0 8px 0 0;
+    }
   }
 }

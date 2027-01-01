@@ -32,15 +32,17 @@ spawnSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'sabboura', '--local'
  * token and the Worker is what verifies it.
  */
 const ASSETS = 'dist-test';
-spawnSync('npx', ['vite', 'build', '--outDir', ASSETS, '--emptyOutDir'], {
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    VITE_FIREBASE_API_KEY: 'test-api-key',
-    VITE_FIREBASE_AUTH_DOMAIN: 'sabboura-test.firebaseapp.com',
-    VITE_FIREBASE_PROJECT_ID: PROJECT_ID,
-  },
-});
+for (const options of [['--emptyOutDir'], ['--mode', 'old', '--emptyOutDir', 'false']]) {
+  spawnSync('npx', ['vite', 'build', '--outDir', ASSETS, ...options], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      VITE_FIREBASE_API_KEY: 'test-api-key',
+      VITE_FIREBASE_AUTH_DOMAIN: 'sabboura-test.firebaseapp.com',
+      VITE_FIREBASE_PROJECT_ID: PROJECT_ID,
+    },
+  });
+}
 
 const { publicKey, privateKey } = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...(await exportJWK(publicKey)), kid: KID, alg: 'RS256', use: 'sig' };

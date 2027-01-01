@@ -596,3 +596,17 @@ one of the same weight. Up to 760 px wide the sidebar is now a drawer behind a M
 behind "⋯". Those rules stand last in `Dashboard.module.css`, so they win. Tiles / List
 (`ViewSwitch`) is now also on Shared with me and in shared folders, on every device; it is
 the account's one setting, so it is the same on all its devices.
+
+The remote control on an old iPad (1 January 2027, asked for: an iPad Air 1 on software
+12.5.7, to be used only as a remote). Its browser cannot read the app's script at all, so
+the page was empty. `npm run build` now builds twice: the app, then `--mode old`, which
+adds `assets/old-remote.js` and `.css`: the remote's page alone (`src/old/main.tsx`), in
+code that software 12 reads, without the sign-in library or the recorder. A small script
+in `index.html` tries a line of today's syntax; only a browser that fails it gets that
+build (for a `#remote=` link) or a sentence saying what the device can do. `missing.ts`
+fills in what the page uses and the browser lacks, `touchPointers.ts` makes pointer events
+from touches, and the last block of `RemoteView.module.css` stands in for gaps. Only the
+link or its QR code works there, not the standing remote, which needs signing in. WebP
+pictures (photos shrunk on import) show as their blurred preview on software before 14.
+Tested with those features taken out (old-remote.spec) and by hand in Chromium 69, from
+2018, which found two things the first did not; not on an iPad.
