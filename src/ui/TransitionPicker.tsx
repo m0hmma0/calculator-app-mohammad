@@ -8,6 +8,7 @@ import {
   TRANSITIONS,
   type TransitionKind,
 } from '@/workshop/transitions';
+import { randomiseTransitions } from '@/workshop/presentation';
 import styles from './TransitionPicker.module.css';
 
 const W = 112;
@@ -132,6 +133,16 @@ export function TransitionPicker({ frames }: { frames: BoardElement[] }) {
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        className={styles.size}
+        title="Gives every frame on the board its own random transition"
+        data-testid="randomise-transitions"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={randomiseTransitions}
+      >
+        Randomise all frames
+      </button>
     </div>
   );
 }

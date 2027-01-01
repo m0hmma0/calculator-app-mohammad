@@ -68,6 +68,24 @@ export const isTransition = (value: unknown): value is TransitionKind =>
 export const durationOf = (kind: TransitionKind): number =>
   TRANSITIONS.find((each) => each.kind === kind)?.duration ?? 0;
 
+/**
+ * A random effect for each of `count` slides in order. Every effect is used once before
+ * any comes round again, and two slides in a row never share one.
+ */
+export function randomTransitions(count: number, random = Math.random): TransitionKind[] {
+  const effects = TRANSITIONS.map((each) => each.kind).filter((kind) => kind !== 'none');
+  const picked: TransitionKind[] = [];
+  let bag: TransitionKind[] = [];
+  while (picked.length < count) {
+    if (bag.length === 0) bag = [...effects];
+    const choices = bag.filter((kind) => kind !== picked.at(-1));
+    const kind = choices[Math.floor(random() * choices.length)]!;
+    bag.splice(bag.indexOf(kind), 1);
+    picked.push(kind);
+  }
+  return picked;
+}
+
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));

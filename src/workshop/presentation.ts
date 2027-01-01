@@ -12,6 +12,7 @@ import { releaseDevices } from '@/recording/camera';
 import { closeAudienceWindow } from './audience';
 import { closeHere, isTouchDevice } from './audienceHere';
 import { closeRemote, startShow } from './remote';
+import { randomTransitions } from './transitions';
 import { keepAwake, letSleep } from './wakeLock';
 
 /** Margin around a frame in presentation, in screen pixels. */
@@ -126,6 +127,16 @@ export function numberFramesAutomatically(): void {
     if (element.type === 'frame' && element.slide) patches.set(element.id, { slide: null });
   }
   if (patches.size > 0) store.applyDiscrete(patches);
+}
+
+/** Gives every frame a random transition of its own. One step to undo. */
+export function randomiseTransitions(): void {
+  const store = useBoardStore.getState();
+  const frames = framesInOrder(store.elements);
+  const kinds = randomTransitions(frames.length);
+  store.applyDiscrete(
+    new Map(frames.map((frame, index) => [frame.id, { transition: kinds[index]! }])),
+  );
 }
 
 /**

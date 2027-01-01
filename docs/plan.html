@@ -768,12 +768,13 @@ tests/          unit (Vitest) + end-to-end (Playwright)</code></pre>
         <ol>
           <li>On a phone, present — <strong>the tools take one row</strong>, before and after full screen. Built: a large phone on its side was wide enough for the side pane, where the tools stack two by two; a phone held sideways now keeps the bar along the top. While presenting the bar's buttons shrink to fit one row, and if they still cannot, the row scrolls sideways.</li>
           <li>Present with a transition on a frame, on the phone — <strong>it plays</strong>. Built: in a phone emulation it did play, but with the processor slowed to a phone's speed it drew only 5–24 frames (glitch and shatter looked like a jump). Transitions are now drawn at a lower resolution, and shatter prepares its pieces ahead: 14–45 frames at the same speed. If it still does not play on your phone, check that the phone's "Remove animations" (or a battery saver) is off: with it on, Sabboura plays a short fade instead, on purpose.</li>
+          <li>Open <strong>Tools</strong> and press <strong>Randomise transitions</strong> (1 January 2027) — <strong>every frame gets its own random transition</strong>, never the same twice in a row. The same button, <strong>Randomise all frames</strong>, is under the transitions of a selected frame. Undo puts them back.</li>
           <li>Presenting, drag with the hand — <strong>at the slide's size a swipe goes to the next or previous slide</strong>; zoomed in, <strong>it moves around inside the slide and never past its edges</strong>.</li>
           <li>Draw with the laser and stop — <strong>it fades within about a second and a half</strong>; a second press <strong>starts a new mark</strong>, not joined to the last; changing slide <strong>clears every mark</strong>, on every screen.</li>
           <li>Select a frame — the side panel offers <strong>This screen, Phone landscape, Phone portrait and Laptop</strong> sizes; presenting it fills that screen.</li>
           <li>On a phone, <strong>the previous and next buttons are big</strong> and sit beside the slide. <strong>Audience</strong> and <strong>End</strong> stay in the controls.</li>
         </ol>
-        <p class="gate"><b>Gate</b> — items 3 and 4.</p>
+        <p class="gate"><b>Gate</b> — items 4 and 5.</p>
       </div>
     </li>
 

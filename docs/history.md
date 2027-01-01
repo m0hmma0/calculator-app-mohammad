@@ -610,3 +610,10 @@ link or its QR code works there, not the standing remote, which needs signing in
 pictures (photos shrunk on import) show as their blurred preview on software before 14.
 Tested with those features taken out (old-remote.spec) and by hand in Chromium 69, from
 2018, which found two things the first did not; not on an iPad.
+
+Random transitions (1 January 2027, asked for): **Randomise transitions** in the Tools menu,
+and **Randomise all frames** under the tiles of a selected frame, give every frame its own
+effect (`randomiseTransitions`, `randomTransitions`): all seven are used before one repeats,
+and never the same twice in a row. Locked frames too, as the tiles already allow; one undo
+step, which (as for any change) leaves locked frames as they are. One press is one change to
+the board, so it costs nothing worth counting on the free plan.

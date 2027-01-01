@@ -5,6 +5,8 @@ import { openSettings } from '@/settings/dialog';
 import { useComments } from '@/sharing/comments';
 import { selectCanEdit, useBoardAccess } from '@/sharing/boardAccess';
 import { toggleLayers, useUiPrefs } from '@/state/uiPrefs';
+import { useBoardStore } from '@/state/boardStore';
+import { framesInOrder, randomiseTransitions } from '@/workshop/presentation';
 import { LibraryPanel } from './LibraryPanel';
 import menu from './InsertMenu.module.css';
 import styles from './ToolsMenu.module.css';
@@ -26,7 +28,9 @@ export function ToolsMenu() {
         .length,
   );
   const layers = useUiPrefs((state) => state.layers);
+  const frames = useBoardStore((state) => framesInOrder(state.elements).length);
   const [open, setOpen] = useState(false);
+  const [randomised, setRandomised] = useState(false);
   const [view, setView] = useState<'menu' | 'library'>('menu');
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -64,6 +68,7 @@ export function ToolsMenu() {
         data-testid="tools-menu"
         onClick={() => {
           setView('menu');
+          setRandomised(false);
           setOpen((current) => !current);
         }}
       >
@@ -120,6 +125,30 @@ export function ToolsMenu() {
               onClick={run(toggleLayers)}
             >
               <span>{layers ? 'Hide the object list' : 'Show the object list'}</span>
+            </button>
+          ) : null}
+          {editable ? (
+            // The menu stays open: it says it is done, and can be pressed again.
+            <button
+              type="button"
+              role="menuitem"
+              className={menu.item}
+              disabled={frames === 0}
+              title={
+                frames === 0
+                  ? 'Add a frame first — each frame is one slide.'
+                  : 'Gives every frame its own random transition'
+              }
+              data-testid="tools-randomise"
+              onClick={() => {
+                randomiseTransitions();
+                setRandomised(true);
+              }}
+            >
+              <span>Randomise transitions</span>
+              <small role="status">
+                {randomised ? `Done: ${frames}` : frames === 1 ? '1 frame' : `${frames} frames`}
+              </small>
             </button>
           ) : null}
           <button

@@ -429,6 +429,52 @@ test.describe('presenter view, round two', () => {
     expect(seen).toEqual({ here: true, there: true });
   });
 
+  test('every frame is given a random transition at once, and one undo takes them back', async ({
+    page,
+  }) => {
+    await page.getByTestId('tools-menu').click();
+    await expect(page.getByTestId('tools-randomise')).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await threeFrames(page);
+
+    /** Each frame's chosen transition, read from the side panel. */
+    const chosen = async () => {
+      const kinds: string[] = [];
+      for (let index = 0; index < 4; index += 1) {
+        await page.getByTestId('layers').locator('li').nth(index).click();
+        if (!(await page.getByTestId('transition-picker').isVisible())) continue;
+        const tile = page.getByTestId('transition-picker').locator('[aria-checked="true"]');
+        kinds.push((await tile.getAttribute('data-testid'))!);
+      }
+      return kinds;
+    };
+    const none = Array<string>(3).fill('transition-none');
+    expect(await chosen()).toEqual(none);
+
+    // From the Tools menu, with nothing selected.
+    await page.keyboard.press('Escape');
+    await page.getByTestId('tools-menu').click();
+    await page.getByTestId('tools-randomise').click();
+    await expect(page.getByTestId('tools-randomise')).toContainText('Done: 3');
+    await page.keyboard.press('Escape');
+    const first = await chosen();
+    expect(first).not.toContain('transition-none');
+    expect(new Set(first).size).toBe(3);
+
+    await page.keyboard.press('ControlOrMeta+KeyZ');
+    expect(await chosen()).toEqual(none);
+
+    // And from a frame's own panel, for every frame, not only that one.
+    for (let index = 0; index < 4; index += 1) {
+      await page.getByTestId('layers').locator('li').nth(index).click();
+      if (await page.getByTestId('randomise-transitions').isVisible()) break;
+    }
+    await page.getByTestId('randomise-transitions').click();
+    const second = await chosen();
+    expect(second).not.toContain('transition-none');
+    expect(new Set(second).size).toBe(3);
+  });
+
   test('a video full screen answers its own controls and keys', async ({ page }) => {
     await page.getByTestId('insert-menu').click();
     await page.getByTestId('insert-import').click();
